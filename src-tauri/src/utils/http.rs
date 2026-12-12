@@ -10,8 +10,13 @@ pub fn create_http_client() -> Client {
         .read_timeout(Duration::from_secs(45))
         .tcp_keepalive(Duration::from_secs(60))
         .tcp_nodelay(true)
-        .pool_max_idle_per_host(32)
+        // 连接池放宽，分块下载时可以复用已建立的连接
+        .pool_max_idle_per_host(64)
         .pool_idle_timeout(Duration::from_secs(90))
+        // 高延迟网络下放大 HTTP/2 窗口，显著提升单连接吞吐
+        .http2_adaptive_window(true)
+        .http2_initial_stream_window_size(4 * 1024 * 1024)
+        .http2_initial_connection_window_size(16 * 1024 * 1024)
         .build()
         .expect("无法创建 HTTP 客户端")
 }

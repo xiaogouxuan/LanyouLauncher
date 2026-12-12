@@ -538,7 +538,7 @@ pub fn diagnose(state: &AppState) -> EasytierDiagnostics {
     // 6. 虚拟网卡已在上方检查；防火墙规则交给系统默认策略，不再单独检测
 
     EasytierDiagnostics {
-        recommended_mode: if latency.is_some() { "relay" } else { "p2p" }.into(),
+        recommended_mode: "p2p".into(),
         checks,
     }
 }
@@ -684,19 +684,17 @@ pub fn start(state: &AppState, config: EasytierConfig) -> Result<EasytierStatus,
         command.arg("-p").arg(peer);
     }
 
-    // 连接策略：默认中转优先——服务器链路稳定、延迟可控；
-    // 只有在所有中转节点都连不上时才退回 P2P，避免跨运营商打洞成功但绕路更卡。
+    // 连接策略：默认允许 P2P 直连，打洞失败会自动退回中转。
+    //
+    // 以前 auto 会强制 --disable-p2p，所有流量都挤在广州中转上，
+    // 联机时表现为区块加载慢、玩一会儿提示「连接已丢失」。
+    // EasyTier 本身就会用中转节点做引导，直连能通就用直连，
+    // 通不了再走中转，没必要把线路锁死在中转上。
     let requested = config.mode.as_deref().unwrap_or("auto");
     let actual_mode = match requested {
         "relay" => "relay",
         "p2p" => "p2p",
-        _ => {
-            if peers.iter().any(|peer| relay_reachable(peer)) {
-                "relay"
-            } else {
-                "p2p"
-            }
-        }
+        _ => "p2p",
     };
     if actual_mode == "relay" {
         command.arg("--disable-p2p").arg("true");

@@ -55,6 +55,9 @@ pub struct VersionInfo {
 pub struct VersionMeta {
     /// 是否启用版本隔离
     pub is_isolated: bool,
+    /// 是否由用户单独指定（false 表示跟随设置里的全局默认）
+    #[serde(default)]
+    pub isolation_override: bool,
     /// 自定义游戏目录（空字符串表示使用默认隔离目录）
     pub game_dir: String,
     /// 版本独立 Java 路径（空字符串表示使用全局设置）

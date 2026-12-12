@@ -56,7 +56,7 @@ pub fn get_global_mods_dir(minecraft_dir: &std::path::Path) -> PathBuf {
 }
 
 /// 获取指定版本的 Mods 目录
-/// 若该版本启用了版本隔离，返回 versions/<id>/mods；
+/// 若该版本（含加载器子版本）生效隔离，返回本体实例目录下的 mods；
 /// 否则返回全局 .minecraft/mods。
 /// 调用方需自行确保目录存在。
 pub fn get_mods_dir_for_version(
@@ -64,17 +64,9 @@ pub fn get_mods_dir_for_version(
     version_id: Option<&str>,
 ) -> PathBuf {
     if let Some(id) = version_id {
-        let meta_file = get_version_meta_file(minecraft_dir, id);
-        let is_isolated = std::fs::read_to_string(&meta_file)
-            .ok()
-            .and_then(|content| serde_json::from_str::<serde_json::Value>(&content).ok())
-            .and_then(|json| json.get("is_isolated").and_then(|v| v.as_bool()))
-            .unwrap_or(false);
-
-        if is_isolated {
-            // 与启动时的游戏目录保持一致：优先 versions/<id>/.minecraft，
-            // 否则使用 HMCL/PCL 风格的 versions/<id>
-            return get_version_instance_dir(minecraft_dir, id).join("mods");
+        if crate::services::version::meta::effective_is_isolated(minecraft_dir, id) {
+            let base_id = crate::services::version::meta::base_version_id(minecraft_dir, id);
+            return get_version_instance_dir(minecraft_dir, &base_id).join("mods");
         }
     }
     get_global_mods_dir(minecraft_dir)

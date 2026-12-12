@@ -2,14 +2,15 @@ import React, { useState, useEffect, useCallback } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, Copy, X, ListTodo, Search } from "lucide-react";
 import { useTranslation } from "@/i18n";
-import { APP_NAME } from "@/utils/constants";
 import { useTaskStore } from "@/stores/taskStore";
 
 const logoUrl = new URL("/logo.png", import.meta.url).href;
 
 interface TitlebarProps {
-  onOpenTasks: () => void;
-  onOpenSearch: () => void;
+  /** 不传时隐藏任务按钮（例如全屏的界面工坊） */
+  onOpenTasks?: () => void;
+  /** 不传时隐藏搜索按钮 */
+  onOpenSearch?: () => void;
 }
 
 /**
@@ -24,7 +25,13 @@ export function Titlebar({ onOpenTasks, onOpenSearch }: TitlebarProps) {
   );
 
   useEffect(() => {
-    const win = getCurrentWindow();
+    // 非 Tauri 环境（例如浏览器里预览界面）没有窗口 API，直接跳过
+    let win: ReturnType<typeof getCurrentWindow>;
+    try {
+      win = getCurrentWindow();
+    } catch {
+      return;
+    }
     const check = async () => {
       try {
         setIsMaximized(await win.isMaximized());
@@ -79,11 +86,11 @@ export function Titlebar({ onOpenTasks, onOpenSearch }: TitlebarProps) {
       className="h-11 flex items-center justify-between select-none shrink-0 relative"
       onDoubleClick={handleMaximize}
     >
-      {/* 左侧：应用标识与拖拽区域 */}
-      <div data-tauri-drag-region className="flex items-center gap-2 pl-4 h-full flex-1 min-w-0">
-        <img src={logoUrl} alt="" className="w-[22px] h-[22px] object-contain" />
-        <span className="wallpaper-text text-[13px] font-semibold tracking-tight truncate">
-          {APP_NAME}
+      {/* 左侧：应用名称与拖拽区域 */}
+      <div data-tauri-drag-region className="flex items-center gap-2.5 pl-4 pt-[2px] h-full flex-1 min-w-0">
+        <img src={logoUrl} alt="" className="w-[30px] h-[30px] object-contain" />
+        <span className="wallpaper-text text-[16px] font-semibold tracking-wide truncate">
+          {t("app.name")}
         </span>
       </div>
 
@@ -96,7 +103,7 @@ export function Titlebar({ onOpenTasks, onOpenSearch }: TitlebarProps) {
           type="button"
           onClick={onOpenSearch}
           title={String(t("more.paletteHint"))}
-          className="chrome-btn"
+          className={`chrome-btn ${onOpenSearch ? "" : "hidden"}`}
         >
           <Search size={15} />
         </button>
@@ -104,7 +111,7 @@ export function Titlebar({ onOpenTasks, onOpenSearch }: TitlebarProps) {
           type="button"
           onClick={onOpenTasks}
           title={String(t("titlebar.tasks"))}
-          className="chrome-btn relative"
+          className={`chrome-btn relative ${onOpenTasks ? "" : "hidden"}`}
         >
           <ListTodo size={15} />
           {activeTaskCount > 0 && (

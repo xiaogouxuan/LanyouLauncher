@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { PageTransition } from "@/components/common/PageTransition";
+import { useHiddenBlocks } from "@/lib/uiBlocks";
 import { MultiplayerTutorial } from "@/components/multiplayer/MultiplayerTutorial";
 import { useTranslation } from "@/i18n";
 import { easytierService } from "@/services/easytierService";
@@ -674,7 +675,11 @@ export function Multiplayer() {
 
     const [host, port] = roomAddress.split(":");
     try {
-      await lanBridgeService.start(host, Number(port), form.name || "Lanyou Room");
+      await lanBridgeService.start(
+        host,
+        Number(port),
+        form.name || t("multiplayer.defaultRoomName"),
+      );
     } catch (error) {
       showToast("error", formatError(error));
       return;
@@ -760,14 +765,14 @@ export function Multiplayer() {
   const latencyMs = latency.ms ?? 0;
   const latencyTone =
     latency.state === "error"
-      ? "text-error bg-error/8 border-error/25"
+      ? "text-error bg-error/12"
       : latency.state === "ok"
         ? latencyMs <= 80
-          ? "text-primary bg-primary/8 border-primary/25"
+          ? "text-primary bg-primary/12"
           : latencyMs <= 180
-            ? "text-warning bg-warning/8 border-warning/25"
-            : "text-error bg-error/8 border-error/25"
-        : "text-on-surface-subtle bg-surface-low border-outline-variant";
+            ? "text-warning bg-warning/12"
+            : "text-error bg-error/12"
+        : "text-on-surface-subtle bg-surface-low";
   const latencyText =
     latency.state === "testing"
       ? t("multiplayer.latencyTesting")
@@ -775,10 +780,16 @@ export function Multiplayer() {
         ? t("multiplayer.latencyFailed")
         : t("multiplayer.latencyMs", { ms: String(latencyMs) });
 
+  const hiddenBlocks = useHiddenBlocks();
+
   return (
     <PageTransition>
       <div className="p-5 max-w-[860px] mx-auto space-y-3.5">
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-outline-variant">
+        {!hiddenBlocks.has("multiplayer.header") && (
+        <div
+          data-ui-block="multiplayer.header"
+          className="flex items-start justify-between gap-3 pb-3 border-b border-outline-variant"
+        >
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="wallpaper-text text-[18px] font-semibold tracking-tight">
@@ -799,8 +810,13 @@ export function Multiplayer() {
             {t("multiplayer.tutorial.open")}
           </button>
         </div>
+        )}
 
-        <section className="rounded-card border border-outline-variant bg-surface-high shadow-card px-4 py-3">
+        {!hiddenBlocks.has("multiplayer.role") && (
+        <section
+          data-ui-block="multiplayer.role"
+          className="rounded-card border border-outline-variant bg-surface-high shadow-card px-4 py-3"
+        >
           <div className="flex items-center gap-3">
             <span className="text-xs font-medium text-on-surface-variant shrink-0">
               {t("multiplayer.roleTitle")}
@@ -840,16 +856,17 @@ export function Multiplayer() {
             </div>
           </div>
         </section>
+        )}
 
-        <section className="rounded-card border border-outline-variant bg-surface-high shadow-card overflow-hidden">
+        {!hiddenBlocks.has("multiplayer.room") && (
+        <section
+          data-ui-block="multiplayer.room"
+          className="rounded-card border border-outline-variant bg-surface-high shadow-card overflow-hidden"
+        >
           <div className="flex items-center gap-3 px-4 py-4">
             <span
-              className={`shrink-0 w-11 h-11 rounded-[9px] border flex items-center justify-center
-                ${
-                  running
-                    ? "bg-primary/10 border-primary/30 text-primary"
-                    : "bg-primary/8 border-primary/25 text-primary"
-                }`}
+              className={`shrink-0 w-11 h-11 rounded-[9px] flex items-center justify-center
+                ${running ? "bg-primary/14 text-primary" : "bg-primary/10 text-primary"}`}
             >
               <Network size={20} />
             </span>
@@ -1011,6 +1028,7 @@ export function Multiplayer() {
             ))}
           </div>
         </section>
+        )}
 
         {role === "guest" && (
           <Section icon={<UserPlus size={15} />} title={t("multiplayer.joinTitle")}>
@@ -1129,8 +1147,11 @@ export function Multiplayer() {
           </div>
         </Section>
 
-        {loaded && !installed && (
-          <section className="rounded-card border border-outline-variant bg-surface-high shadow-card px-4 py-3">
+        {loaded && !installed && !hiddenBlocks.has("multiplayer.core") && (
+          <section
+            data-ui-block="multiplayer.core"
+            className="rounded-card border border-outline-variant bg-surface-high shadow-card px-4 py-3"
+          >
             <div className="flex items-center gap-3">
               <span className="shrink-0 w-8 h-8 rounded-[6px] bg-primary/10 text-primary flex items-center justify-center">
                 <Download size={15} />
@@ -1162,7 +1183,8 @@ export function Multiplayer() {
           </section>
         )}
 
-        {role === "host" && (
+        {role === "host" && !hiddenBlocks.has("multiplayer.hostSettings") && (
+          <div data-ui-block="multiplayer.hostSettings">
           <Section icon={<Network size={15} />} title={t("multiplayer.settingsTitle")}>
           <div className="px-4 py-3.5 space-y-3">
             <div className="flex flex-col gap-1.5">
@@ -1305,9 +1327,14 @@ export function Multiplayer() {
             </div>
           </div>
           </Section>
+          </div>
         )}
 
-        <section className="rounded-card border border-outline-variant bg-surface-high shadow-card overflow-hidden">
+        {!hiddenBlocks.has("multiplayer.logs") && (
+        <section
+          data-ui-block="multiplayer.logs"
+          className="rounded-card border border-outline-variant bg-surface-high shadow-card overflow-hidden"
+        >
           <button
             type="button"
             onClick={() => setShowLogs((value) => !value)}
@@ -1383,6 +1410,7 @@ export function Multiplayer() {
             </>
           )}
         </section>
+        )}
       </div>
       <MultiplayerTutorial
         open={showTutorial}

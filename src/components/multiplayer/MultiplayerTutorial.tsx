@@ -134,9 +134,9 @@ export function MultiplayerTutorial({
                   <span
                     className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-[10.5px] font-semibold border ${
                       active
-                        ? "bg-primary text-white border-primary"
+                        ? "bg-primary text-white border-transparent"
                         : completed
-                          ? "bg-primary/10 text-primary border-primary/30"
+                          ? "bg-primary/12 text-primary border-transparent"
                           : "bg-surface-high text-on-surface-subtle border-outline-variant"
                     }`}
                   >
@@ -180,7 +180,7 @@ export function MultiplayerTutorial({
             ) : (
               <div className="w-full h-full rounded-2xl border border-outline-variant shadow-card bg-primary/10
                 flex flex-col items-center justify-center gap-3 text-primary">
-                <div className="w-16 h-16 rounded-full bg-primary/10 border border-primary/25 flex items-center justify-center">
+                <div className="w-16 h-16 rounded-full bg-primary/12 flex items-center justify-center">
                   <Rocket size={30} />
                 </div>
                 <p className="text-[13px] font-medium">{t(`multiplayer.tutorial.${step.key}Title`)}</p>
@@ -206,8 +206,8 @@ export function MultiplayerTutorial({
             <p className="mt-1.5 text-[12px] leading-relaxed text-on-surface-subtle">
               {t(`multiplayer.tutorial.${step.key}Desc`)}
             </p>
-            <div className="mt-2.5 rounded-btn border border-primary/20 bg-primary/10 px-3 py-2 flex items-start gap-2">
-              <span className="mt-0.5 shrink-0 text-[10px] font-semibold text-primary rounded-[3px] border border-primary/30 px-1 py-0.5">
+            <div className="mt-2.5 rounded-btn bg-primary/10 px-3 py-2 flex items-start gap-2">
+              <span className="mt-0.5 shrink-0 text-[10px] font-semibold text-primary rounded-[3px] bg-primary/12 px-1 py-0.5">
                 {t("multiplayer.tutorial.tipLabel")}
               </span>
               <p className="text-[11px] leading-relaxed text-on-surface-variant">

@@ -83,6 +83,7 @@ pub fn build_launch_args(
     config: &LaunchConfig,
     minecraft_dir: &Path,
     account: &Account,
+    extra_jvm_args: &[String],
 ) -> Result<Vec<String>, I18nError> {
     // 1. 读取 version.json（兼容 HMCL/PCL 与加载器生成的 inheritsFrom 增量版本）
     let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
@@ -102,6 +103,8 @@ pub fn build_launch_args(
         .as_deref()
         .map(|d| Path::new(d).to_path_buf())
         .unwrap_or_else(|| minecraft_dir.to_path_buf());
+    // 隔离实例目录第一次启动时可能还不存在，日志、存档都由游戏自己创建
+    let _ = std::fs::create_dir_all(&game_dir);
 
     let natives_dir = versions_dir
         .join(&config.version_id)
@@ -286,6 +289,9 @@ pub fn build_launch_args(
             }
         }
     }
+
+    // 由启动流程动态生成的 JVM 参数（例如离线皮肤注入）
+    args.extend(extra_jvm_args.iter().cloned());
 
     // 用户自定义 JVM 参数
     args.extend(config.jvm_args.clone());

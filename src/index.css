@@ -47,10 +47,16 @@
   --scrim-rgb: 18 22 30;
   --scrim-opacity: 0.38;
 
-  --radius-card: 8px;
-  --radius-btn: 7px;
-  --radius-input: 7px;
-  --radius-window: 12px;
+  /* 克制的圆角：比直角柔和，但不做圆滚滚的“AI 风” */
+  --radius-card: 7px;
+  --radius-btn: 6px;
+  --radius-input: 6px;
+  --radius-window: 8px;
+
+  /* 界面工坊可调节项：字体方案与密度系数，默认值与当前界面一致 */
+  --ui-font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --ui-density: 1;
 
   --shadow-card: 0 1px 2px rgba(20, 28, 45, 0.05);
   --shadow-elevated: 0 10px 26px -14px rgba(20, 28, 45, 0.24);
@@ -238,8 +244,7 @@ body,
 
 body {
   color: rgb(var(--fg-rgb));
-  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI",
-    "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  font-family: var(--ui-font-family);
   font-size: 13px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -924,7 +929,6 @@ input:focus:not(:focus-visible) {
 /* 底部标签：选中为实心胶囊，未选中仅悬停时叠浅色 */
 .nav-tab {
   color: var(--wallpaper-text-color-bottom, var(--wallpaper-text-color, rgb(var(--fg-rgb))));
-  text-shadow: var(--wallpaper-text-shadow-bottom, none);
   transition: background-color 150ms ease, color 150ms ease;
 }
 .nav-tab:hover {
@@ -1093,27 +1097,35 @@ input:focus:not(:focus-visible) {
   /*
    * 直接压在壁纸上的文字（首页问候语等）：
    * 颜色由 --wallpaper-text-color 按文字所在位置的像素自动适配，
-   * 只有画面明暗混杂、单靠颜色无法保证可读时，
-   * 才由 --wallpaper-text-shadow 临时补一层极淡描影。
+   * 只做纯色切换，不加描影或发光。
    */
   .wallpaper-text {
     color: var(--wallpaper-text-color, var(--md-sys-color-on-surface));
-    text-shadow: var(--wallpaper-text-shadow, none);
     transition: color 200ms ease;
   }
 
   /* 首页问候语位于画面中部，单独取中部亮度，避免与顶部标题判断互相干扰 */
   .wallpaper-text-mid {
     color: var(--wallpaper-text-color-mid, var(--wallpaper-text-color, var(--md-sys-color-on-surface)));
-    text-shadow: var(--wallpaper-text-shadow-mid, none);
     transition: color 200ms ease;
   }
 
   /* 画面偏下的小标题、提示语：位置比问候语更低，单独取样 */
   .wallpaper-text-low {
     color: var(--wallpaper-text-color-low, var(--wallpaper-text-color-mid, var(--md-sys-color-on-surface)));
-    text-shadow: var(--wallpaper-text-shadow-low, none);
     transition: color 200ms ease;
+  }
+
+  /*
+   * 界面工坊是全屏工具面板，不压在壁纸上。
+   * 这里覆盖壁纸取样得到的文字颜色，避免首页的白字带进来变成“白底白字”。
+   */
+  .studio-root {
+    --wallpaper-text-color: rgb(var(--fg-rgb));
+    --wallpaper-text-color-mid: rgb(var(--fg-rgb));
+    --wallpaper-text-color-low: rgb(var(--fg-rgb));
+    --wallpaper-text-color-bottom: rgb(var(--fg-rgb));
+    --wallpaper-contrast-color: rgb(var(--bg-card-rgb));
   }
 
   /* 启动 Logo：只有图标，无背板，轻微放大淡入 + 柔和投影 */

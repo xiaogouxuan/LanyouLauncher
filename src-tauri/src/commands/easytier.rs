@@ -62,7 +62,7 @@ pub async fn ping_easytier_server(peer: String) -> Result<u64, I18nError> {
         tokio::net::lookup_host(target),
     )
     .await
-    .map_err(|_| i18n_err!("errors.easytier.pingFailed", "DNS 解析超时"))?
+    .map_err(|_| i18n_err!("errors.easytier.dnsTimeout"))?
     .map_err(|error| i18n_err!("errors.easytier.pingFailed", error))?;
 
     let addresses: Vec<_> = resolved.collect();
@@ -71,7 +71,7 @@ pub async fn ping_easytier_server(peer: String) -> Result<u64, I18nError> {
         .find(|address| address.is_ipv4())
         .or_else(|| addresses.first())
         .copied()
-        .ok_or_else(|| i18n_err!("errors.easytier.pingFailed", "DNS 未返回可用地址"))?;
+        .ok_or_else(|| i18n_err!("errors.easytier.dnsNoAddress"))?;
 
     let mut best: Option<u64> = None;
     for _ in 0..3 {
@@ -87,7 +87,7 @@ pub async fn ping_easytier_server(peer: String) -> Result<u64, I18nError> {
         }
     }
 
-    best.ok_or_else(|| i18n_err!("errors.easytier.pingFailed", "连接超时"))
+    best.ok_or_else(|| i18n_err!("errors.easytier.connectTimeout"))
 }
 
 /// 联机环境自检

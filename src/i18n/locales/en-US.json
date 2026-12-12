@@ -1,4 +1,7 @@
 {
+  "app": {
+    "name": "LanyouLauncher"
+  },
   "common": {
     "confirm": "Confirm",
     "cancel": "Cancel",
@@ -16,11 +19,12 @@
     "refresh": "Refresh"
   },
   "modpack": {
-    "dragHint": "Drag a CurseForge / Modrinth modpack into the window to import",
+    "dragHint": "Drag a CurseForge / Modrinth / HMCL / MultiMC modpack into the window to import",
     "dropTitle": "Release to import modpack",
-    "dropHint": "Supports CurseForge, Modrinth and Lanyou modpacks",
+    "dropHint": "Supports CurseForge, Modrinth, HMCL, MCBBS, MultiMC and Lanyou modpacks",
     "dropUnsupported": "Please drop a .zip or .mrpack modpack file",
     "importTitle": "Import Modpack",
+    "untitledName": "Untitled modpack",
     "formatAuto": "Universal (auto detect)",
     "formatAutoDesc": "Detects the format automatically and installs any missing version or loader",
     "formatCurseForge": "CurseForge modpack",
@@ -29,6 +33,10 @@
     "formatModrinthDesc": ".mrpack file or archive containing modrinth.index.json",
     "formatLanyou": "Lanyou modpack",
     "formatLanyouDesc": "Modpack exported by LanyouLauncher",
+    "formatMultiMc": "MultiMC / Prism instance",
+    "formatMultiMcDesc": "Instance archive containing instance.cfg and mmc-pack.json",
+    "formatMcbbs": "MCBBS / HMCL modpack",
+    "formatMcbbsDesc": "Modpack containing mcbbs.packmeta or modpack.json",
     "recommended": "Recommended",
     "startImport": "Start Import",
     "importing": "Importing modpack",
@@ -46,15 +54,21 @@
   },
   "nav": {
     "home": "Home",
+    "download": "Download",
     "versions": "Versions",
     "mods": "Mods",
     "multiplayer": "Multiplayer",
     "accounts": "Accounts",
     "settings": "Settings"
   },
+  "download": {
+    "gameVersions": "Game Versions",
+    "mods": "Mods"
+  },
   "multiplayer": {
     "title": "EasyTier Multiplayer",
     "subtitle": "One click to build a virtual LAN and play together like in the same room",
+    "defaultRoomName": "Lanyou Room",
     "statusIdle": "Not connected",
     "statusStarting": "Starting",
     "statusRunning": "Connected",
@@ -239,6 +253,7 @@
     "readyToPlay": "Ready for your next adventure?",
     "versionNotSelected": "No version selected",
     "selectVersionTitle": "Select Launch Version",
+    "manageVersions": "Manage versions",
     "environment": "Environment",
     "modRecommendations": "Recommended for You",
     "modFallbackSodium": "Sodium",
@@ -246,6 +261,7 @@
     "modFallbackJei": "JEI Item Manager",
     "modFallbackJeiDesc": "Recipe lookup and item usage at a glance",
     "modLoadMore": "More Mods",
+    "modRefresh": "Shuffle",
     "quickActions": "Quick Actions",
     "greetings": {
       "morning": [
@@ -539,12 +555,14 @@
       "account": "Loading account",
       "args": "Building launch arguments",
       "jvm": "Starting JVM process",
+      "downloadJava": "Checking and preparing Java",
       "waitingWindow": "Waiting for game window",
       "running": "Game is running"
     },
     "console": "Console",
     "clearConsole": "Clear Logs",
     "javaNotFound": "Java runtime not found",
+    "javaPrepareFailed": "Failed to prepare the Java runtime: {{detail}}",
     "memoryNotEnough": "Insufficient memory",
     "versionNotFound": "Version file not found"
   },
@@ -567,6 +585,7 @@
     "dependency": "Dependencies",
     "basicInfo": "Basic Info",
     "descriptionTitle": "Description",
+    "viewPage": "View on {{source}}",
     "fileVersion": "File Version",
     "requiredDependency": "Required",
     "optionalDependency": "Optional",
@@ -621,6 +640,8 @@
     "themeSystem": "System",
     "appearance": "Appearance",
     "themeColor": "Theme Color",
+    "themeColorAuto": "Follow wallpaper",
+    "themeColorAutoHint": "Automatically use the most common color in the wallpaper",
     "backgroundImage": "Background Image",
     "selectBackground": "Select Image",
     "clearBackground": "Clear Background",
@@ -631,14 +652,28 @@
     "uiMaterialFrosted": "Frosted glass",
     "uiMaterialLiquid": "Liquid glass",
     "uiMaterialLiquidHint": "Liquid glass is thinner and more transparent, using strong blur and specular highlights to imitate glass. On weaker devices, use frosted glass or the default material.",
+    "uiStudio": "Lanyou UI Studio",
+    "uiStudioHint": "Customize navigation position, home layout and overall look, or import a theme made by someone else",
+    "uiStudioOpen": "Open Studio",
     "backgroundSet": "Background image set",
     "backgroundCleared": "Background image cleared",
     "wallpaper": "Wallpaper",
     "wallpaperNone": "No wallpaper",
-    "wallpaperSunsetLakeside": "Sunset Lakeside",
-    "wallpaperMistyMountainLake": "Misty Mountain Lake",
-    "wallpaperGoldenHarvest": "Golden Harvest Breeze",
-    "wallpaperCherryBlossom": "Cherry Blossom Daylight",
+    "wallpaperCategoryColor": "Colors",
+    "wallpaperCategoryGreen": "Greenery",
+    "wallpaperCategoryCustom": "Custom",
+    "wallpaperCategorySolid": "Solid",
+    "wallpaperCalmBoat": "Dusk Boat",
+    "wallpaperGeometric": "Geometric Rings",
+    "wallpaperBlueFluid": "Blue Fluid",
+    "wallpaperVioletFluid": "Violet Fluid",
+    "wallpaperGinkgo": "Ginkgo Green",
+    "wallpaperPoppyField": "Poppy Field",
+    "wallpaperSeedling": "Seedlings",
+    "wallpaperAutumnSky": "Autumn Sky",
+    "customWallpaperHint": "{{count}} saved, up to 24. Importing the same image again will not use extra space",
+    "deleteWallpaper": "Delete wallpaper",
+    "wallpaperSolidHint": "Pick a solid color; the theme color follows it",
     "wallpaperSolid": "Solid color",
     "langZhCN": "简体中文",
     "langEnUS": "English",
@@ -656,7 +691,17 @@
     "unknownJavaVersion": "Unknown version",
     "currentMemory": "Current Memory",
     "recommendedMemory": "Recommended (Total {{total}})",
-    "memory": "Default Memory",
+    "memory": "Memory & Performance",
+    "memoryPercent": "Memory allocation",
+    "autoMemoryPreview": "Allocated",
+    "totalMemory": "Physical memory: {{total}}",
+    "gamePriority": "Game priority",
+    "gamePriorityHint": "Automatically adjusts the game process CPU priority at launch",
+    "priorityLow": "Low",
+    "priorityNormal": "Balanced",
+    "priorityHigh": "High",
+    "priorityExtreme": "Extreme",
+    "gamePriorityExtremeHint": "Extreme gives the game CPU priority first, which may make other apps stutter. The launcher only leans most resources toward the game and always keeps enough for the system.",
     "gameDir": "Default Game Directory",
     "update": "Update",
     "autoUpdate": "Auto Check Updates",
@@ -674,11 +719,24 @@
     "contact": "Contact",
     "openSource": "Open Source",
     "closeAfterLaunch": "Close launcher after game starts",
+    "defaultIsolation": "Enable version isolation by default",
+    "defaultIsolationHint": "Each version keeps its own mods, resource packs, saves and config. You can override it per version in the version details.",
     "downloadJava": "Download Java {{major}}",
     "downloadingJava": "Downloading Java {{major}}...",
-    "javaDownloadHint": "Downloaded from the official source and extracted automatically, for systems without Java.",
+    "javaDownloadHint": "Downloaded from the selected mirror and extracted automatically, for systems without Java.",
     "javaDownloadComplete": "Java {{major}} downloaded and added",
-    "javaDownloadFailed": "Java download failed"
+    "javaDownloadFailed": "Java download failed",
+    "javaMirror": "Java Download Source",
+    "javaMirrorHint": "Uses the Tsinghua mirror by default and falls back to the official Adoptium source automatically.",
+    "javaMirrorTsinghua": "Tsinghua Mirror (Recommended)",
+    "javaMirrorNju": "Nanjing University Mirror",
+    "javaMirrorAdoptium": "Official Adoptium",
+    "downloadJavaVersion": "Download Another Java Version",
+    "downloadSelectedJava": "Download",
+    "javaVersionOption": "Java {{major}}",
+    "showHomeRecommendations": "Show \"For You\" on Home",
+    "showHomeRecommendationsHint": "Off by default. When enabled, two popular mods matching the current game version and loader are shown, and they rotate instead of repeating the same picks.",
+    "autoDownloadJavaHint": "Java is checked automatically before launching or installing Forge/NeoForge. If it is missing or mismatched, the launcher downloads and configures it using the mirror above."
   },
   "more": {
     "paletteHint": "Search versions, mods, accounts",
@@ -689,6 +747,7 @@
     "paletteEmpty": "No matching results",
     "launchOptions": "Launch Settings",
     "launchOptionsHint": "Applies to this device only and is not written into version config",
+    "autoMemory": "Memory is allocated automatically",
     "memoryHint": "About 50% of system memory is recommended",
     "resolutionPreset": "Window Resolution",
     "customResolution": "Custom Resolution",
@@ -837,57 +896,432 @@
     "deleteConfirm": "Are you sure you want to delete this file?",
     "download": "Download"
   },
+  "runtime": {
+    "title": "Environment Check",
+    "javaPreparing": "Preparing the Java runtime",
+    "javaPreparingHint": "On first launch the launcher automatically downloads the latest official LTS Java. Progress is shown in the task list.",
+    "javaReady": "Java runtime ready",
+    "javaReadyHint": "Java has been detected and configured automatically. You can launch the game now.",
+    "webviewMissing": "WebView2 runtime is missing",
+    "webviewHint": "Some trimmed Windows installations do not include WebView2, which the launcher UI needs. Download and install it, then reopen the launcher.",
+    "downloadWebview2": "Download WebView2",
+    "ignore": "Later"
+  },
   "crash": {
     "outOfMemory": {
       "title": "Out of Memory",
-      "advice": "The game does not have enough memory. Increase the memory limit in launch settings and close other memory-heavy programs, then try again."
+      "cause": "The game requested more memory than the computer can provide, often caused by a very high memory limit, too many background programs, or 32-bit Java.",
+      "advice": [
+        "Set the maximum memory to 2048–4096 MB in launch settings, no more than half of physical memory.",
+        "Close browsers, videos and other memory-heavy programs, then retry.",
+        "If many mods are installed, reduce the number of mods first."
+      ]
     },
-    "javaVersion": {
-      "title": "Java Version Mismatch",
-      "advice": "This Java version cannot run the game. Switch to or download the matching Java version in Settings (Java 8 for old versions, Java 17/21 for 1.17+)."
+    "jvm32bit": {
+      "title": "Incorrect Java Bitness or Memory Setting",
+      "cause": "The current Java cannot allocate the configured memory, usually because it is 32-bit or the memory value exceeds its limit.",
+      "advice": [
+        "Open Settings → Java and download 64-bit Java 17 or 21.",
+        "Lower the maximum memory below 2048 MB and try again."
+      ]
+    },
+    "javaTooOld": {
+      "title": "Java Version Too Old",
+      "cause": "The game or a mod was compiled with a newer Java, so the current Java cannot read its class files.",
+      "advice": [
+        "Open Settings → Java and download the matching Java: Java 8 below 1.17, Java 17 for 1.18–1.20.4, Java 21 for 1.20.5+.",
+        "Select the newly downloaded Java in the version or launch settings."
+      ]
+    },
+    "javaTooNew": {
+      "title": "Java Version Too New",
+      "cause": "Old game versions, Forge or mods may only run on Java 8, and the current Java is too new.",
+      "advice": [
+        "Open Settings → Java and download Java 8.",
+        "Switch this version to Java 8 and launch again."
+      ]
+    },
+    "javaVirtualMachine": {
+      "title": "Incompatible Java Virtual Machine",
+      "cause": "The current runtime uses a non-HotSpot VM such as OpenJ9, which Minecraft and most mods do not support.",
+      "advice": [
+        "Download the Temurin (HotSpot) Java provided in Settings → Java.",
+        "Switch the version to the new Java and launch again."
+      ]
+    },
+    "graphicsDriver": {
+      "title": "Graphics Driver Problem",
+      "cause": "Creating the game window or initializing OpenGL failed, usually due to an outdated driver, remote desktop, or dual-GPU switching.",
+      "advice": [
+        "Update the NVIDIA / AMD / Intel driver from the vendor website and restart.",
+        "Do not launch the game through Remote Desktop; use the local screen.",
+        "On laptops, force Java to use the dedicated GPU in the graphics control panel."
+      ]
+    },
+    "openGLUnsupported": {
+      "title": "OpenGL Not Supported",
+      "cause": "The GPU or driver does not support the required OpenGL version, common on old integrated graphics or missing drivers.",
+      "advice": [
+        "Install or update the graphics driver.",
+        "Lower the game resolution and disable shaders, then retry.",
+        "If it still fails, use a GPU that supports OpenGL 3.2 or newer."
+      ]
+    },
+    "modMissing": {
+      "title": "Missing Mod Dependency",
+      "cause": "A mod requires another mod that is not installed or has an incompatible version, so the loader refuses to start.",
+      "advice": [
+        "Search for and install the required dependency named in the log.",
+        "Check that common dependencies such as Fabric API or Forge config libraries are installed.",
+        "Launch the game again after installing them."
+      ]
     },
     "modConflict": {
-      "title": "Mod Conflict or Missing Dependency",
-      "advice": "Mods conflict or a required dependency is missing. Disable recently installed mods one by one, or check and install missing dependencies on the Mods page."
+      "title": "Mod Conflict or Duplicate Install",
+      "cause": "Two mods modify the same content, or the same mod is installed in multiple versions.",
+      "advice": [
+        "Open the Mods page, remove duplicate mods and keep only one version.",
+        "Disable recently installed mods one by one to find the conflict.",
+        "Make sure OptiFine, Sodium and shader mods are not installed twice."
+      ]
     },
-    "versionCorrupt": {
+    "mixinFailed": {
+      "title": "Mixin Injection Failed",
+      "cause": "A mod's Mixin could not be injected, usually because the mod does not match the game or loader version.",
+      "advice": [
+        "Verify that every mod supports the current game and loader version.",
+        "Remove or update the mod named in the log.",
+        "Do not put Forge mods in a Fabric version, or vice versa."
+      ]
+    },
+    "optifineConflict": {
+      "title": "OptiFine Conflicts With Other Mods",
+      "cause": "OptiFine changes rendering code and often conflicts with Sodium, shaders or other optimization mods.",
+      "advice": [
+        "Remove OptiFine and use Sodium + Iris instead.",
+        "If OptiFine is required, remove the conflicting optimization mods.",
+        "Make sure only one shader core is installed."
+      ]
+    },
+    "modLoaderBroken": {
+      "title": "Incomplete Mod Loader Installation",
+      "cause": "Forge / NeoForge / Fabric libraries are missing or mismatched, so the game cannot find its launch entry.",
+      "advice": [
+        "Open the version details page and click \"Complete Files\" to re-download missing libraries.",
+        "If it still fails, delete the version and reinstall the loader.",
+        "Keep the network stable while installing the loader."
+      ]
+    },
+    "fileCorrupt": {
       "title": "Corrupted Game Files",
-      "advice": "Core version files are missing or corrupted. Open the version details page and click \"Complete Files\", or reinstall the version if needed."
+      "cause": "The client jar, libraries or a mod archive is corrupted and cannot be read by Java.",
+      "advice": [
+        "Open the version details page and click \"Complete Files\" to repair.",
+        "Delete the corrupted mod and download it again.",
+        "Reinstall the game version if necessary."
+      ]
     },
-    "graphics": {
-      "title": "Graphics Driver or Display Issue",
-      "advice": "The graphics driver may be outdated or unsupported. Update your driver and try lowering the game resolution."
+    "fileChanged": {
+      "title": "Game Files Were Modified",
+      "cause": "Core jars or mods were extracted, replaced or edited, causing signature and checksum failures.",
+      "advice": [
+        "Do not extract mod archives; keep them as .jar files.",
+        "Click \"Complete Files\" in the version details to restore modified files.",
+        "Delete folders left over from extracting .jar files."
+      ]
+    },
+    "entityCrash": {
+      "title": "An Entity Crashed the Game",
+      "cause": "The game failed while ticking an entity, often caused by creature mods or corrupted entity data.",
+      "advice": [
+        "Check the mod related to the entity type named in the log.",
+        "Remove the entity or restore a save backup.",
+        "Update or remove the related entity mod."
+      ]
+    },
+    "blockCrash": {
+      "title": "A Block or Model Crashed the Game",
+      "cause": "The game failed while rendering a block model, usually due to a resource pack or block mod.",
+      "advice": [
+        "Temporarily remove recently added resource packs or block mods.",
+        "Use the block name in the log to find the problem mod.",
+        "Make sure the resource pack matches the game version."
+      ]
+    },
+    "configError": {
+      "title": "Corrupted Configuration",
+      "cause": "A mod or game configuration file is malformed and failed to parse.",
+      "advice": [
+        "Delete the config file named in the log and launch again to regenerate it.",
+        "Back up the config folder, clear it, then restore files one by one."
+      ]
+    },
+    "debugCrash": {
+      "title": "Manually Triggered Debug Crash",
+      "cause": "The game was intentionally crashed with a debug shortcut, so this is not a real failure.",
+      "advice": [
+        "Simply launch the game again.",
+        "Do not press the debug crash shortcut repeatedly."
+      ]
     },
     "network": {
       "title": "Network Connection Failed",
-      "advice": "The launcher could not reach required servers. Check your network connection, or switch the download source in Settings and try again."
+      "cause": "The launcher could not reach required servers during launch or login, possibly due to network, DNS or mirror issues.",
+      "advice": [
+        "Check the network connection and retry.",
+        "Switch the download source in Settings → Download.",
+        "Disable proxies or game accelerators and try again."
+      ]
     },
     "permission": {
       "title": "File Access Denied",
-      "advice": "The launcher cannot access the game directory. Move it to a writable location, or run the launcher as administrator."
+      "cause": "The launcher or game cannot read or write the game directory.",
+      "advice": [
+        "Move the game directory to a non-system drive such as D: and retry.",
+        "Right-click the launcher and choose \"Run as administrator\".",
+        "Check whether antivirus software is blocking the game directory."
+      ]
     },
     "generic": {
       "title": "Game Launch Failed",
-      "advice": "The game process exited unexpectedly. Check the log below or try launching again; if mods are installed, verify their compatibility."
+      "cause": "The game process exited unexpectedly and no common cause was matched in the log.",
+      "advice": [
+        "Expand the details below and check the last error lines.",
+        "If mods are installed, disable all of them and enable one by one.",
+        "Send the copied log to the feedback group for further diagnosis."
+      ]
     },
     "dialogTitle": "Game crashed",
     "unknownReason": "No clear reason was captured. Expand the details to check the log.",
     "exitCodeShort": "Exit code {{code}}",
     "reportPath": "Crash report: {{path}}",
+    "rawReason": "Raw error (copy it for the developer)",
+    "relatedComponents": "Suspicious components in the log: {{list}}",
     "showDetails": "Show crash details",
     "hideDetails": "Hide details",
     "detailsTitle": "Crash details",
     "logTitle": "Game log",
-    "copyDetails": "Copy crash info",
+    "copyLog": "Copy log",
     "copied": "Copied",
     "openGameDir": "Open game folder",
-    "footerHint": "Send the copied crash info to the feedback group so it can be diagnosed faster.",
+    "openReportDir": "Open crash report folder",
+    "footerHint": "Follow the steps above and relaunch. If it still crashes, send the copied log to the feedback group.",
     "export": {
       "version": "Version: {{version}}",
       "exitCode": "Exit code: {{code}}",
       "reason": "Reason: {{reason}}",
       "reportPath": "Crash report: {{path}}"
     }
+  },
+  "studio": {
+    "title": "Lanyou UI Studio",
+    "subtitle": "Change navigation, layout and look. Save to apply instantly",
+    "back": "Back to Appearance",
+    "library": "Components",
+    "libraryHint": "Drag a component onto the canvas, or double-click to add it.",
+    "tabLibrary": "Parts",
+    "tabLayers": "Layers",
+    "tabThemes": "Themes",
+    "layers": "Canvas Layers",
+    "layersHint": "Select a layer to jump to its page. Press Delete to remove it.",
+    "layersEmpty": "No modules on the canvas yet",
+    "layerCount": "{{count}}",
+    "builtin": {
+      "title": "Built-in Page Components",
+      "version": "Version Block",
+      "actions": "Quick Actions",
+      "launch": "Launch Button",
+      "remove": "Remove",
+      "restore": "Restore"
+    },
+    "canvasHint": "The canvas renders the real launcher. Drag modules to reposition, design each page separately, and click any component to select and remove it.",
+    "block": {
+      "nav": "Navigation Bar",
+      "homeVersion": "Version Block",
+      "homeActions": "Quick Actions",
+      "homeLaunch": "Launch Button",
+      "homeRecommendations": "Recommendations",
+      "homeLogs": "Game Logs",
+      "homeNoVersion": "No Version Hint",
+      "versionsHeader": "Download Header",
+      "versionsInstalled": "Installed Versions",
+      "versionsAvailable": "Available Versions",
+      "multiplayerHeader": "Multiplayer Header",
+      "multiplayerRole": "Role Selector",
+      "multiplayerRoom": "Room Status",
+      "multiplayerCore": "Multiplayer Core Hint",
+      "multiplayerHostSettings": "Room Settings",
+      "multiplayerLogs": "Multiplayer Logs",
+      "accountsHeader": "Accounts Header",
+      "accountsList": "Account List",
+      "settingsHeader": "Settings Header",
+      "settingsTabs": "Settings Tabs",
+      "settingsContent": "Settings Content"
+    },
+    "blockHint": "This component comes from the launcher itself. Removing it hides it from the UI, and you can restore it from Layers anytime.",
+    "contextProperties": "View properties",
+    "navItems": "Navigation Entries",
+    "importWallpaper": "Import Wallpaper",
+    "customWallpaperEmpty": "Your wallpaper library is empty. Click + to import an image.",
+    "scope": {
+      "all": "All pages",
+      "home": "Home",
+      "versions": "Download",
+      "multiplayer": "Multiplayer",
+      "accounts": "Accounts",
+      "settings": "Settings"
+    },
+    "group": {
+      "button": "Buttons",
+      "card": "Cards",
+      "nav": "Navigation & Pages",
+      "status": "Status & Info"
+    },
+    "widget": {
+      "quickLaunch": "Launch Button",
+      "quickLaunchDesc": "Identical to the home button, launches the game directly",
+      "stopButton": "Stop Game Button",
+      "openFolderButton": "Open Game Folder",
+      "refreshButton": "Refresh Versions",
+      "installButton": "Install Version Button",
+      "addAccountButton": "Add Account Button",
+      "importButton": "Import Modpack Button",
+      "studioButton": "Open UI Studio",
+      "serverCard": "Multiplayer Room Card",
+      "recommendationCard": "Recommended Mods Card",
+      "systemCard": "System Info Card",
+      "memoryCard": "Memory Allocation Card",
+      "navBar": "Full Navigation Bar",
+      "pageTitle": "Page Heading",
+      "pageTabs": "Page Tabs",
+      "searchBar": "Search Bar",
+      "accountBadge": "Account Badge",
+      "logPanel": "Game Log Panel",
+      "progressCard": "Launch Progress Card",
+      "versionBadge": "Version Badge",
+      "openFolder": "Open Folder",
+      "refresh": "Refresh",
+      "install": "Install",
+      "importPack": "Import Modpack",
+      "importHint": "Drag a modpack file into the window to import it",
+      "openStudio": "UI Studio",
+      "serverTitle": "Multiplayer Room",
+      "notConnected": "Not connected",
+      "recommendTitle": "Recommended",
+      "systemTitle": "System Info",
+      "javaLabel": "Java",
+      "versionLabel": "Version",
+      "pageEyebrow": "Page",
+      "pageTitleDefault": "Page Title",
+      "tabAll": "All",
+      "searchPlaceholder": "Search versions, mods, modpacks",
+      "logsTitle": "Game Logs",
+      "logsIdle": "Logs will appear here after launching",
+      "progressTitle": "Launch Progress",
+      "progressIdle": "Waiting to launch",
+      "noFolder": "No game folder configured",
+      "versionCard": "Version Block",
+      "versionCardDesc": "Identical to the home version display",
+      "accountCard": "Account Card",
+      "accountCardDesc": "Show the active account and open account management",
+      "multiplayerCard": "Multiplayer Entry",
+      "multiplayerCardDesc": "Open the multiplayer page quickly",
+      "notice": "Notice Module",
+      "noticeDesc": "A notice with your own text",
+      "noticeTitle": "Notice",
+      "noticeDefault": "Write the message you want to show",
+      "quickLaunchTitle": "Launch Game",
+      "versionTitle": "Current Version",
+      "accountTitle": "Current Account",
+      "multiplayerTitle": "Multiplayer",
+      "multiplayerHint": "Enter a world with friends",
+      "noVersion": "No version installed",
+      "noAccount": "Not signed in",
+      "limit": "Up to 24 modules on the canvas",
+      "remove": "Remove Module",
+      "scope": "Visible On",
+      "size": "Module Size",
+      "sizeSm": "S",
+      "sizeMd": "M",
+      "sizeLg": "L",
+      "noticeText": "Notice Text",
+      "noticePlaceholder": "Write the notice content",
+      "radius": "Module Radius",
+      "opacity": "Module Opacity",
+      "followTheme": "Follow Theme"
+    },
+    "myThemes": "My Themes",
+    "noThemes": "No saved themes yet",
+    "applyTheme": "Apply",
+    "deleteTheme": "Delete theme",
+    "deleteConfirm": "Delete the theme \"{{name}}\"?",
+    "themeDeleted": "Theme deleted",
+    "preview": "Live Preview",
+    "previewHint": "Rendered 1:1 with the real launcher, only scaled to fit",
+    "properties": "Properties",
+    "themeInfo": "Theme Info",
+    "name": "Theme Name",
+    "namePlaceholder": "Name your theme",
+    "author": "Author",
+    "authorPlaceholder": "Your name",
+    "nav": "Navigation",
+    "navPosition": "Position",
+    "navStyle": "Style",
+    "navBottom": "Bottom",
+    "navTop": "Top",
+    "navLeft": "Left",
+    "navRight": "Right",
+    "styleText": "Text",
+    "stylePill": "Pill",
+    "styleUnderline": "Underline",
+    "showLabels": "Show labels",
+    "showAccount": "Show account",
+    "home": "Home",
+    "homeLayout": "Home Layout",
+    "layoutSplit": "Split",
+    "layoutCenter": "Centered",
+    "layoutStack": "Stacked",
+    "showRecommendations": "Show recommendations",
+    "look": "Appearance",
+    "primaryColor": "Theme Color",
+    "radius": "Corner Radius",
+    "buttonShape": "Button Shape",
+    "shapeRounded": "Rounded",
+    "shapePill": "Pill",
+    "shapeSquare": "Square",
+    "font": "Font",
+    "fontSystem": "System",
+    "fontSerif": "Serif",
+    "fontMono": "Monospace",
+    "density": "Density",
+    "densityCompact": "Compact",
+    "densityNormal": "Normal",
+    "densityRelaxed": "Relaxed",
+    "background": "Background",
+    "backgroundOpacity": "Opacity",
+    "backgroundBlur": "Blur",
+    "wallpaperGroup": "Built-in Wallpapers",
+    "components": {
+      "nav": "Navigation",
+      "launch": "Launch Button",
+      "version": "Version Picker",
+      "account": "Account Card",
+      "theme": "Theme Color",
+      "typography": "Radius & Font",
+      "background": "Background",
+      "recommend": "Recommendations"
+    },
+    "reset": "Reset",
+    "save": "Save & Apply",
+    "export": "Export .lui",
+    "import": "Import .lui",
+    "saved": "Theme applied and saved",
+    "resetDone": "Default theme restored. Save to apply",
+    "exported": "Theme exported to {{path}}",
+    "imported": "Theme imported: {{name}}",
+    "importFailed": "Import failed: {{detail}}",
+    "exportFailed": "Export failed: {{detail}}",
+    "unsaved": "Unsaved"
   },
   "errors": {
     "modpack": {
@@ -917,7 +1351,10 @@
       "startFailed": "Failed to start multiplayer: {{detail}}",
       "stopFailed": "Failed to stop multiplayer: {{detail}}",
       "statusFailed": "Failed to get multiplayer status: {{detail}}",
-      "pingFailed": "Failed to test relay latency: {{detail}}"
+      "pingFailed": "Failed to test relay latency: {{detail}}",
+      "dnsTimeout": "DNS lookup timed out",
+      "dnsNoAddress": "DNS returned no usable address",
+      "connectTimeout": "Timed out connecting to the relay server"
     },
     "account": {
       "readFileFailed": "Failed to read account file: {{detail}}",
@@ -990,7 +1427,9 @@
       "notFound": "No Java runtime found. Please add a Java path or download automatically.",
       "downloadFailed": "Java download failed: {{detail}}",
       "extractFailed": "Java extraction failed: {{detail}}",
-      "unsupportedPlatform": "Automatic Java download is not supported on this platform"
+      "unsupportedPlatform": "Automatic Java download is not supported on this platform",
+      "mirrorUnavailable": "The Java mirror is temporarily unavailable: {{status}}",
+      "mirrorNoBuild": "No Java {{detail}} package was found on the mirror"
     },
     "update": {
       "checkNetworkFailed": "Update check failed (network error): {{detail}}",
@@ -1023,6 +1462,8 @@
       "serializeVersionJsonFailed": "Failed to serialize version JSON: {{detail}}",
       "writeVersionJsonFailed": "Failed to write version JSON: {{detail}}",
       "fetchForgeManifestFailed": "Failed to fetch Forge manifest: {{detail}}",
+      "fetchForgeMetaFailed": "Failed to fetch Forge metadata: {{detail}}",
+      "readForgeMetaFailed": "Failed to read Forge metadata: {{detail}}",
       "forgeNotSupported": "Forge does not support version {{detail}}",
       "readForgeResponseFailed": "Failed to read Forge response: {{detail}}",
       "forgeNotImplemented": "Forge installation is not yet implemented, please use the Fabric loader",

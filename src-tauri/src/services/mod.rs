@@ -6,5 +6,6 @@ pub mod lan_discovery;
 pub mod launch;
 pub mod mod_platform;
 pub mod modpack;
+pub mod skin_server;
 pub mod update;
 pub mod version;

@@ -62,7 +62,13 @@ export interface ExportOption {
 }
 
 /** 整合包导入格式，auto 为自动识别（推荐） */
-export type ModpackFormat = "auto" | "curseforge" | "modrinth" | "lanyou";
+export type ModpackFormat =
+  | "auto"
+  | "curseforge"
+  | "modrinth"
+  | "lanyou"
+  | "multimc"
+  | "mcbbs";
 
 /** 整合包导入进度事件 */
 export interface ModpackImportProgress {

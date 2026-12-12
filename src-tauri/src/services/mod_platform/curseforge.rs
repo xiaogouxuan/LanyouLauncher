@@ -279,11 +279,18 @@ pub async fn get_curseforge_mod(
 
     let data = &body["data"];
     let latest_file = data["latestFiles"].as_array().and_then(|f| f.first());
+    // 名称缺失时回退到 slug 或项目 ID，避免写死英文占位文案
+    let name = data["name"]
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| data["slug"].as_str())
+        .map(String::from)
+        .unwrap_or_else(|| data["id"].to_string());
 
     Ok(ModInfo {
         id: data["id"].to_string(),
         project_id: Some(data["id"].to_string()),
-        name: data["name"].as_str().unwrap_or("Unknown").to_string(),
+        name,
         version: latest_file
             .and_then(|f| f["gameVersions"].as_array())
             .and_then(|v| v.first())
@@ -420,9 +427,7 @@ pub async fn download_curseforge_mod(
     emit_progress(app_handle, 1, 3, "mod.downloadingFile");
 
     let data = &body["data"];
-    let download_url = data["downloadUrl"]
-        .as_str()
-        .ok_or(i18n_err!("errors.mod.noDownloadUrl"))?;
+    let download_url = data["downloadUrl"].as_str().unwrap_or_default();
     let file_name = data["fileName"]
         .as_str()
         .unwrap_or("mod.jar");
@@ -431,26 +436,23 @@ pub async fn download_curseforge_mod(
         .unwrap_or(file_name)
         .to_string();
 
-    // 下载文件
-    let bytes = state
-        .http_client
-        .get(download_url)
-        .send()
-        .await
-        .map_err(|e| i18n_err!("errors.mod.downloadCurseforgeFileFailed", e))?
-        .bytes()
-        .await
-        .map_err(|e| i18n_err!("errors.mod.readFileFailed", e))?;
-
-    emit_progress(app_handle, 2, 3, "mod.writingFile");
+    // 官方下载地址优先，再自动回落到两个 Forge CDN 节点
+    let mut urls = Vec::new();
+    if !download_url.is_empty() {
+        urls.push(download_url.to_string());
+    }
+    if let Some(file_id) = data["id"].as_u64() {
+        urls.push(forgecdn_url("edge.forgecdn.net", file_id, file_name));
+        urls.push(forgecdn_url("mediafilez.forgecdn.net", file_id, file_name));
+    }
+    if urls.is_empty() {
+        return Err(i18n_err!("errors.mod.noDownloadUrl"));
+    }
 
     let dest = output_dir.join(file_name);
-    std::fs::write(&dest, &bytes)
-        .map_err(|e| {
-            I18nError::new("errors.mod.writeFileFailed")
-                .param("path", dest.display().to_string())
-                .param("detail", e.to_string())
-        })?;
+    crate::services::mod_platform::download_to_path(state, app_handle, progress_id, &urls, &dest)
+        .await
+        .map_err(|e| i18n_err!("errors.mod.downloadCurseforgeFileFailed", e))?;
 
     emit_progress(app_handle, 3, 3, "mod.downloadComplete");
 
@@ -459,4 +461,23 @@ pub async fn download_curseforge_mod(
         version_number: display_name.clone(),
         name: display_name,
     })
+}
+
+/// 拼接 Forge CDN 下载地址，文件名自动做 URL 编码
+fn forgecdn_url(host: &str, file_id: u64, file_name: &str) -> String {
+    let base = format!(
+        "https://{}/files/{}/{:03}/",
+        host,
+        file_id / 1000,
+        file_id % 1000
+    );
+    match url::Url::parse(&base) {
+        Ok(mut url) => {
+            if let Ok(mut segments) = url.path_segments_mut() {
+                segments.push(file_name);
+            }
+            url.to_string()
+        }
+        Err(_) => format!("{}{}", base, file_name),
+    }
 }

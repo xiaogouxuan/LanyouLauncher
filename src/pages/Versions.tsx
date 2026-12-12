@@ -18,6 +18,8 @@ import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { PageTransition } from "@/components/common/PageTransition";
+import { useHiddenBlocks } from "@/lib/uiBlocks";
+import { DownloadTabs } from "@/components/download/DownloadTabs";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useTranslation } from "@/i18n";
 import { useVersionStore } from "@/stores/versionStore";
@@ -451,23 +453,27 @@ export default function Versions() {
 
   const tabButtonClass = (tab: "installed" | "available") =>
     `segmented-item ${activeTab === tab ? "segmented-item-active" : "segmented-item-idle"}`;
+  const hiddenBlocks = useHiddenBlocks();
 
   return (
     <PageTransition>
       <div className="p-5 h-full flex flex-col gap-3.5">
-        <div className="flex items-center justify-between gap-3 shrink-0 pb-3 border-b border-outline-variant">
-          <div className="min-w-0">
-            <h1 className="wallpaper-text text-[18px] font-semibold tracking-tight truncate">{t("version.title")}</h1>
+        {!hiddenBlocks.has("versions.header") && (
+          <div
+            data-ui-block="versions.header"
+            className="flex items-center justify-between gap-3 shrink-0 pb-3 border-b border-outline-variant"
+          >
+            <DownloadTabs />
+            <div className="segmented shrink-0">
+              <button className={tabButtonClass("installed")} onClick={() => setActiveTab("installed")}>
+                {t("version.installed")}
+              </button>
+              <button className={tabButtonClass("available")} onClick={() => setActiveTab("available")}>
+                {t("version.notInstalled")}
+              </button>
+            </div>
           </div>
-          <div className="segmented shrink-0">
-            <button className={tabButtonClass("installed")} onClick={() => setActiveTab("installed")}>
-              {t("version.installed")}
-            </button>
-            <button className={tabButtonClass("available")} onClick={() => setActiveTab("available")}>
-              {t("version.notInstalled")}
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="relative w-[260px] shrink-0">
@@ -493,8 +499,8 @@ export default function Versions() {
           )}
         </div>
 
-        {activeTab === "installed" && (
-          <div className="flex-1 flex flex-col overflow-hidden">
+        {activeTab === "installed" && !hiddenBlocks.has("versions.installed") && (
+          <div data-ui-block="versions.installed" className="flex-1 flex flex-col overflow-hidden">
             {installedVersions.length === 0 ? (
               <div className="flex-1 flex items-center justify-center">
                 <EmptyState
@@ -540,8 +546,8 @@ export default function Versions() {
           </div>
         )}
 
-        {activeTab === "available" && (
-          <div className="flex-1 flex flex-col overflow-hidden">
+        {activeTab === "available" && !hiddenBlocks.has("versions.available") && (
+          <div data-ui-block="versions.available" className="flex-1 flex flex-col overflow-hidden">
             {loading && remoteVersions.length === 0 ? (
               <div className="flex-1 flex items-center justify-center text-[13px] text-on-surface-variant animate-pulse">
                 {t("common.loading")}
@@ -673,7 +679,7 @@ export default function Versions() {
                 onClick={() => setInstallLoader("none")}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-btn border text-left transition-colors duration-150 ${
                   installLoader === "none"
-                    ? "border-primary bg-primary/8"
+                    ? "border-transparent bg-primary/12"
                     : "border-outline-variant bg-surface-container hover:bg-surface-hover"
                 }`}
               >
@@ -691,7 +697,7 @@ export default function Versions() {
                     onClick={() => setInstallLoader(option.value)}
                     className={`flex items-start gap-2.5 p-3 rounded-btn border text-left transition-colors duration-150 ${
                       installLoader === option.value
-                        ? "border-primary bg-primary/8"
+                        ? "border-transparent bg-primary/12"
                         : "border-outline-variant bg-surface-container hover:bg-surface-hover"
                     }`}
                   >

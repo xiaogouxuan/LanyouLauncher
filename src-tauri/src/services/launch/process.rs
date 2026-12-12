@@ -1,5 +1,6 @@
 use crate::i18n::I18nError;
 use crate::i18n_err;
+use crate::models::account::AccountType;
 use crate::models::launch::{CrashInfo, LaunchConfig};
 use crate::models::settings::{DownloadSource, Settings};
 use crate::state::app_state::AppState;
@@ -93,10 +94,48 @@ pub async fn spawn_minecraft(
     current_step += 1;
     emit_progress(app_handle, current_step, "launch.progress.prepare");
 
-    // 校验 Java 可执行文件是否存在
-    if config.java_path != "java" && !Path::new(&config.java_path).exists() {
-        return Err(i18n_err!("errors.launch.javaNotFound", &config.java_path));
-    }
+    // 启动前检测 Java：路径无效、版本过低或完全没有 Java 时自动下载，而不是直接报错
+    let required_major = crate::services::java::detector::required_java_major(
+        &config.version_id,
+        &state.minecraft_dir,
+    );
+    let java_path = {
+        let existing = &config.java_path;
+        let usable = if existing == "java" {
+            // PATH 里的 java 只有在版本满足要求时才算可用
+            crate::services::java::detector::get_java_version(&PathBuf::from("java"))
+                .ok()
+                .and_then(|version| {
+                    crate::services::java::detector::parse_java_major_version(&version)
+                })
+                .map(|major| major >= required_major)
+                .unwrap_or(false)
+        } else if Path::new(existing).exists() {
+            crate::services::java::detector::get_java_version(&PathBuf::from(existing))
+                .ok()
+                .and_then(|version| {
+                    crate::services::java::detector::parse_java_major_version(&version)
+                })
+                .map(|major| major >= required_major)
+                .unwrap_or(false)
+        } else {
+            false
+        };
+
+        if usable {
+            existing.clone()
+        } else {
+            emit_progress(app_handle, current_step, "launch.progress.downloadJava");
+            crate::services::java::downloader::ensure_java(
+                state,
+                Some(app_handle),
+                Some(&config.version_id),
+                None,
+            )
+            .await
+            .map_err(|e| i18n_err!("errors.launch.javaPrepareFailed", e))?
+        }
+    };
 
     current_step += 1;
     emit_progress(app_handle, current_step, "launch.progress.account");
@@ -121,11 +160,44 @@ pub async fn spawn_minecraft(
     current_step += 1;
     emit_progress(app_handle, current_step, "launch.progress.args");
 
+    // 离线账号自定义皮肤：启动本地 Yggdrasil 服务，并通过 authlib-injector 注入游戏，
+    // 让单人存档里看到的皮肤与启动器保持一致
+    let mut extra_jvm_args: Vec<String> = Vec::new();
+    let mut skin_server = None;
+    if account.account_type == AccountType::Offline && account.skin_path.is_some() {
+        match crate::services::skin_server::start(&account) {
+            Some(server) => {
+                match crate::services::auth::thirdparty::ensure_authlib_injector(state).await {
+                    Ok(injector) => {
+                        extra_jvm_args.push(format!(
+                            "-javaagent:{}={}",
+                            injector.display(),
+                            server.url
+                        ));
+                        extra_jvm_args.push("-Dauthlibinjector.side=client".to_string());
+                        extra_jvm_args.push("-Dauthlibinjector.insecure=true".to_string());
+                        extra_jvm_args.push(format!(
+                            "-Dauthlibinjector.yggdrasil.prefetched={}",
+                            server.prefetched
+                        ));
+                        info!("{}", server.url);
+                        skin_server = Some(server);
+                    }
+                    Err(e) => log::warn!("{}", e),
+                }
+            }
+            None => {}
+        }
+    }
+
     // 构建启动参数
+    let mut effective_config = config.clone();
+    effective_config.java_path = java_path.clone();
     let args = crate::services::launch::config::build_launch_args(
-        config,
+        &effective_config,
         &state.minecraft_dir,
         &account,
+        &extra_jvm_args,
     )?;
 
     // 把启动器语言同步进游戏设置，避免每次进入游戏都要手动选择语言
@@ -163,9 +235,9 @@ pub async fn spawn_minecraft(
         }
         redacted
     };
-    info!("启动 Minecraft: {} {:?}", config.java_path, args_for_log);
+    info!("启动 Minecraft: {} {:?}", java_path, args_for_log);
 
-    let mut cmd = Command::new(&config.java_path);
+    let mut cmd = Command::new(&java_path);
     cmd.args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -179,6 +251,8 @@ pub async fn spawn_minecraft(
         .map_err(|e| i18n_err!("errors.launch.startProcessFailed", e))?;
 
     let child_id = child.id();
+    // 按设置调整游戏进程优先级（低 / 均衡 / 高 / 极致）
+    apply_process_priority(child_id, &read_game_priority(&state.launcher_dir));
     let version_id_for_monitor = config.version_id.clone();
     let game_dir_for_monitor = game_dir.clone();
     let started_at_wall = SystemTime::now();
@@ -243,6 +317,11 @@ pub async fn spawn_minecraft(
     {
         let mut proc = state.active_process.lock().await;
         proc.insert(child_id, child);
+    }
+
+    // 皮肤服务与游戏进程同生命周期
+    if let Some(server) = skin_server {
+        crate::services::skin_server::register(child_id, server);
     }
 
     // 统一监听任务：启动后持续观察进程是否存活。
@@ -325,6 +404,7 @@ pub async fn spawn_minecraft(
                         let mut proc = state_for_monitor.active_process.lock().await;
                         proc.remove(&child_id);
                     }
+                    crate::services::skin_server::stop(child_id);
                     info!("Minecraft 进程已退出 (pid={}): {}", child_id, exit_status);
                     break;
                 }
@@ -379,6 +459,7 @@ pub async fn kill_minecraft(
                     log::warn!("停止进程 {} 失败: {}", target_pid, e);
                 }
                 proc.remove(&target_pid);
+                crate::services::skin_server::stop(target_pid);
                 let _ = app_handle.emit(
                     "launch-instance-exited",
                     crate::models::launch::LaunchInstance {
@@ -410,6 +491,7 @@ pub async fn kill_minecraft(
                         version_id: String::new(),
                     },
                 );
+                crate::services::skin_server::stop(target_pid);
             }
             proc.clear();
             info!("已停止所有 Minecraft 进程");
@@ -613,6 +695,47 @@ fn truncate_text(text: &str, max_chars: usize) -> String {
     }
     text.chars().take(max_chars).collect::<String>() + "…"
 }
+
+/// 读取设置中的游戏进程优先级
+fn read_game_priority(launcher_dir: &Path) -> String {
+    let settings_file = crate::utils::paths::get_settings_file(launcher_dir);
+    std::fs::read_to_string(settings_file)
+        .ok()
+        .and_then(|content| serde_json::from_str::<Settings>(&content).ok())
+        .map(|settings| settings.game_priority)
+        .unwrap_or_else(|| "normal".to_string())
+}
+
+/// 按用户设置调整游戏进程优先级
+///
+/// 极致档也只使用 HIGH_PRIORITY_CLASS，绝不使用 REALTIME，
+/// 避免游戏独占 CPU 后整台电脑失去响应。
+#[cfg(target_os = "windows")]
+fn apply_process_priority(pid: u32, priority: &str) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS,
+        HIGH_PRIORITY_CLASS, PROCESS_SET_INFORMATION,
+    };
+
+    let class = match priority {
+        "low" => BELOW_NORMAL_PRIORITY_CLASS,
+        "high" => ABOVE_NORMAL_PRIORITY_CLASS,
+        "extreme" => HIGH_PRIORITY_CLASS,
+        _ => return,
+    };
+
+    unsafe {
+        let handle = OpenProcess(PROCESS_SET_INFORMATION, 0, pid);
+        if !handle.is_null() {
+            SetPriorityClass(handle, class);
+            CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_process_priority(_pid: u32, _priority: &str) {}
 
 /// 读取设置获取下载源
 fn read_download_source(launcher_dir: &Path) -> DownloadSource {

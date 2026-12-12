@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import {
   Home,
   Package,
-  Puzzle,
   Network,
   User,
   Settings,
@@ -55,8 +54,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const items = useMemo<PaletteItem[]>(() => {
     const pages: PaletteItem[] = [
       { id: "nav-home", group: "pages", title: t("nav.home"), icon: Home, keywords: t("nav.home"), action: () => navigate("/") },
-      { id: "nav-versions", group: "pages", title: t("nav.versions"), icon: Package, keywords: t("nav.versions"), action: () => navigate("/versions") },
-      { id: "nav-mods", group: "pages", title: t("nav.mods"), icon: Puzzle, keywords: t("nav.mods"), action: () => navigate("/mods") },
+      { id: "nav-download", group: "pages", title: t("nav.download"), icon: Package, keywords: t("nav.download"), action: () => navigate("/versions") },
       { id: "nav-multiplayer", group: "pages", title: t("nav.multiplayer"), icon: Network, keywords: t("nav.multiplayer"), action: () => navigate("/multiplayer") },
       { id: "nav-accounts", group: "pages", title: t("nav.accounts"), icon: User, keywords: t("nav.accounts"), action: () => navigate("/accounts") },
       { id: "nav-settings", group: "pages", title: t("nav.settings"), icon: Settings, keywords: t("nav.settings"), action: () => navigate("/settings") },

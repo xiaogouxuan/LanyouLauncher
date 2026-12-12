@@ -1,6 +1,6 @@
 [package]
 name = "lanyou-launcher"
-version = "1.0.3"
+version = "1.0.5"
 description = "LanyouLauncher - A modern Minecraft launcher"
 authors = ["1B2T服务器维护团队"]
 license = "GPL-3.0-only"
@@ -45,3 +45,13 @@ tar = "0.4"
 flate2 = "1"
 futures-util = "0.3"
 sysinfo = "0.30"
+# 离线账号自定义皮肤：本地 Yggdrasil 服务 + authlib-injector 注入
+tiny_http = "0.12"
+rsa = { version = "0.9", features = ["pem"] }
+sha1 = { version = "0.10", features = ["oid"] }
+# 读取皮肤 PNG，判断 Steve / Alex 模型，保证游戏内外一致
+png = "0.17"
+
+# 游戏进程优先级（均衡 / 高 / 极致）
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }

@@ -10,13 +10,19 @@ export const modService = {
     query: string,
     version?: string,
     loader?: string,
+    offset = 0,
   ): Promise<ModInfo[]> {
-    const key = `modrinth|${query}|${version ?? ""}|${loader ?? ""}`;
+    const key = `modrinth|${query}|${version ?? ""}|${loader ?? ""}|${offset}`;
     const cached = searchCache.get(key);
     if (cached && Date.now() - cached.time < SEARCH_CACHE_TTL) {
       return cached.data;
     }
-    const data = await invoke<ModInfo[]>("search_modrinth", { query, version, loader });
+    const data = await invoke<ModInfo[]>("search_modrinth", {
+      query,
+      version,
+      loader,
+      offset,
+    });
     searchCache.set(key, { time: Date.now(), data });
     return data;
   },

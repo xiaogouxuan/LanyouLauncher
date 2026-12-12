@@ -1,4 +1,7 @@
 {
+  "app": {
+    "name": "LanyouLauncher"
+  },
   "common": {
     "confirm": "确认",
     "cancel": "取消",
@@ -16,11 +19,12 @@
     "refresh": "刷新"
   },
   "modpack": {
-    "dragHint": "把 CurseForge / Modrinth 整合包拖进窗口即可导入",
+    "dragHint": "把 CurseForge / Modrinth / HMCL / MultiMC 整合包拖进窗口即可导入",
     "dropTitle": "松开鼠标导入整合包",
-    "dropHint": "支持 CurseForge、Modrinth 与蓝友整合包",
+    "dropHint": "支持 CurseForge、Modrinth、HMCL、MCBBS、MultiMC 与蓝友整合包",
     "dropUnsupported": "请拖入 .zip 或 .mrpack 整合包文件",
     "importTitle": "导入整合包",
+    "untitledName": "未命名整合包",
     "formatAuto": "通用（自动识别）",
     "formatAutoDesc": "自动判断整合包格式，缺少的版本和加载器会自动补齐",
     "formatCurseForge": "CurseForge 整合包",
@@ -29,6 +33,10 @@
     "formatModrinthDesc": ".mrpack 文件或带 modrinth.index.json 的压缩包",
     "formatLanyou": "蓝友整合包",
     "formatLanyouDesc": "由蓝友启动器导出的整合包",
+    "formatMultiMc": "MultiMC / Prism 实例",
+    "formatMultiMcDesc": "带 instance.cfg 与 mmc-pack.json 的实例导出包",
+    "formatMcbbs": "MCBBS / HMCL 整合包",
+    "formatMcbbsDesc": "带 mcbbs.packmeta 或 modpack.json 的整合包",
     "recommended": "推荐",
     "startImport": "开始导入",
     "importing": "正在导入整合包",
@@ -46,15 +54,21 @@
   },
   "nav": {
     "home": "首页",
+    "download": "下载",
     "versions": "版本",
     "mods": "Mod",
     "multiplayer": "联机",
     "accounts": "账号",
     "settings": "设置"
   },
+  "download": {
+    "gameVersions": "游戏版本",
+    "mods": "Mod"
+  },
   "multiplayer": {
     "title": "EasyTier 联机",
     "subtitle": "一键组网，和朋友像在同一间屋里联机",
+    "defaultRoomName": "蓝友房间",
     "statusIdle": "未联机",
     "statusStarting": "正在启动",
     "statusRunning": "联机中",
@@ -239,6 +253,7 @@
     "readyToPlay": "准备好开始冒险了吗？",
     "versionNotSelected": "未选择版本",
     "selectVersionTitle": "选择启动版本",
+    "manageVersions": "管理版本",
     "environment": "运行环境",
     "modRecommendations": "为你推荐",
     "modFallbackSodium": "Sodium 钠",
@@ -246,6 +261,7 @@
     "modFallbackJei": "JEI 物品管理器",
     "modFallbackJeiDesc": "配方查询与物品用途一览",
     "modLoadMore": "查看更多 Mod",
+    "modRefresh": "换一批",
     "quickActions": "快捷操作",
     "greetings": {
       "morning": [
@@ -539,12 +555,14 @@
       "account": "加载账号信息",
       "args": "构建启动参数",
       "jvm": "启动 JVM 进程",
+      "downloadJava": "检测并准备 Java 运行环境",
       "waitingWindow": "等待游戏窗口",
       "running": "游戏运行中"
     },
     "console": "启动日志",
     "clearConsole": "清空日志",
     "javaNotFound": "未找到 Java 运行时",
+    "javaPrepareFailed": "准备 Java 运行环境失败: {{detail}}",
     "memoryNotEnough": "内存不足",
     "versionNotFound": "未找到版本文件"
   },
@@ -622,6 +640,8 @@
     "themeSystem": "跟随系统",
     "appearance": "外观",
     "themeColor": "主题色",
+    "themeColorAuto": "主题色跟随壁纸",
+    "themeColorAutoHint": "自动提取壁纸中占比最高的颜色作为主题色",
     "backgroundImage": "背景图片",
     "selectBackground": "选择图片",
     "clearBackground": "清除背景",
@@ -632,14 +652,28 @@
     "uiMaterialFrosted": "磨砂玻璃",
     "uiMaterialLiquid": "液态玻璃",
     "uiMaterialLiquidHint": "液态玻璃更薄更透，靠高模糊与镜面高光模拟玻璃质感；低性能设备建议使用磨砂玻璃或默认材质。",
+    "uiStudio": "蓝柚界面工坊",
+    "uiStudioHint": "自定义导航位置、首页布局与整体外观，也可以导入别人做好的主题",
+    "uiStudioOpen": "打开工坊",
     "backgroundSet": "背景图片已设置",
     "backgroundCleared": "背景图片已清除",
     "wallpaper": "内置壁纸",
     "wallpaperNone": "不使用壁纸",
-    "wallpaperSunsetLakeside": "余晖湖畔",
-    "wallpaperMistyMountainLake": "晨雾山湖",
-    "wallpaperGoldenHarvest": "麦田晚风",
-    "wallpaperCherryBlossom": "樱花晴日",
+    "wallpaperCategoryColor": "色彩",
+    "wallpaperCategoryGreen": "绿植",
+    "wallpaperCategoryCustom": "自定义",
+    "wallpaperCategorySolid": "纯色",
+    "wallpaperCalmBoat": "暮色轻舟",
+    "wallpaperGeometric": "几何彩环",
+    "wallpaperBlueFluid": "蓝调流体",
+    "wallpaperVioletFluid": "紫霞流体",
+    "wallpaperGinkgo": "银杏初绿",
+    "wallpaperPoppyField": "麦田花影",
+    "wallpaperSeedling": "新芽破土",
+    "wallpaperAutumnSky": "秋叶晴空",
+    "customWallpaperHint": "壁纸库已保存 {{count}} 张，最多保留 24 张；重复导入同一张不会重复占空间",
+    "deleteWallpaper": "删除壁纸",
+    "wallpaperSolidHint": "点击色块选择纯色背景，主题色会跟随这个颜色变化",
     "wallpaperSolid": "纯色壁纸",
     "langZhCN": "简体中文",
     "langEnUS": "English",
@@ -657,7 +691,17 @@
     "unknownJavaVersion": "未知版本",
     "currentMemory": "当前内存",
     "recommendedMemory": "推荐内存（系统总内存 {{total}}）",
-    "memory": "默认内存",
+    "memory": "内存与性能",
+    "memoryPercent": "内存分配比例",
+    "autoMemoryPreview": "实际分配",
+    "totalMemory": "物理内存共 {{total}}",
+    "gamePriority": "游戏优先级",
+    "gamePriorityHint": "启动时自动调整游戏进程的 CPU 优先级",
+    "priorityLow": "低",
+    "priorityNormal": "均衡",
+    "priorityHigh": "高",
+    "priorityExtreme": "极致",
+    "gamePriorityExtremeHint": "极致会让游戏优先占用 CPU，可能导致其他程序卡顿。启动器只把大部分性能倾向游戏，仍为系统保留必要资源，不会占用全部 CPU。",
     "gameDir": "默认游戏目录",
     "update": "更新",
     "autoUpdate": "自动检查更新",
@@ -675,11 +719,24 @@
     "contact": "联系邮箱",
     "openSource": "开源地址",
     "closeAfterLaunch": "启动游戏后关闭启动器",
+    "defaultIsolation": "默认开启版本隔离",
+    "defaultIsolationHint": "每个版本的 mods、资源包、存档、配置都独立保存，互不干扰；单个版本可在版本详情里单独关闭。",
     "downloadJava": "下载 Java {{major}}",
     "downloadingJava": "正在下载 Java {{major}}...",
-    "javaDownloadHint": "从官方源下载并自动解压，适合未安装 Java 的环境。",
+    "javaDownloadHint": "从所选镜像下载并自动解压，适合未安装 Java 的环境。",
     "javaDownloadComplete": "Java {{major}} 已下载并添加",
-    "javaDownloadFailed": "Java 下载失败"
+    "javaDownloadFailed": "Java 下载失败",
+    "javaMirror": "Java 下载源",
+    "javaMirrorHint": "默认清华大学镜像；镜像不可用时会自动回退到 Adoptium 官方源。",
+    "javaMirrorTsinghua": "清华大学镜像（推荐）",
+    "javaMirrorNju": "南京大学镜像",
+    "javaMirrorAdoptium": "Adoptium 官方源",
+    "downloadJavaVersion": "下载其他 Java 版本",
+    "downloadSelectedJava": "下载",
+    "javaVersionOption": "Java {{major}}",
+    "showHomeRecommendations": "首页显示“为你推荐”",
+    "showHomeRecommendationsHint": "默认关闭。开启后会按当前游戏版本和加载器推荐两个热门模组，并随机轮换，不会每次都推同一批。",
+    "autoDownloadJavaHint": "启动游戏和安装 Forge/NeoForge 时会自动检测 Java，缺失或版本不匹配时按上面的镜像自动下载并配置，不需要手动找 Java。"
   },
   "more": {
     "paletteHint": "搜索版本、Mod、账号",
@@ -690,6 +747,7 @@
     "paletteEmpty": "没有匹配的结果",
     "launchOptions": "启动设置",
     "launchOptionsHint": "仅对当前设备生效，不会写入版本配置",
+    "autoMemory": "内存由启动器自动分配",
     "memoryHint": "建议预留系统内存的 50% 左右",
     "resolutionPreset": "窗口分辨率",
     "customResolution": "自定义分辨率",
@@ -838,57 +896,432 @@
     "deleteConfirm": "确定要删除此文件吗？",
     "download": "下载"
   },
+  "runtime": {
+    "title": "运行环境检查",
+    "javaPreparing": "正在准备 Java 运行环境",
+    "javaPreparingHint": "首次启动会自动下载官方最新 LTS 版本的 Java，下载完成后即可直接启动游戏。下载进度可以在任务列表里查看。",
+    "javaReady": "Java 运行环境已就绪",
+    "javaReadyHint": "已自动检测并配置好 Java，现在可以正常启动游戏了。",
+    "webviewMissing": "缺少 WebView2 运行组件",
+    "webviewHint": "部分精简版 Windows 没有安装 WebView2，会导致启动器界面无法显示。点击下面的按钮下载并安装后重新打开启动器。",
+    "downloadWebview2": "下载 WebView2",
+    "ignore": "稍后处理"
+  },
   "crash": {
     "outOfMemory": {
       "title": "内存不足",
-      "advice": "游戏分配的内存不够。请到启动设置中提高内存上限，并关闭其他占用内存的程序后重试。"
+      "cause": "游戏申请的内存超过电脑可用内存，常见于内存上限开得太高、同时开了太多程序，或使用了 32 位 Java。",
+      "advice": [
+        "在启动设置里把最大内存调到 2048～4096 MB 之间，不要超过物理内存的一半。",
+        "关闭浏览器、视频和其他占内存的程序后重试。",
+        "如果安装了大量 Mod，先减少 Mod 数量。"
+      ]
     },
-    "javaVersion": {
-      "title": "Java 版本不匹配",
-      "advice": "当前 Java 版本无法运行该游戏。请到设置中切换或下载对应版本的 Java（旧版本用 Java 8，1.17 及以上用 Java 17/21）。"
+    "jvm32bit": {
+      "title": "Java 位数或内存参数不正确",
+      "cause": "当前 Java 无法分配设置的内存，通常是 32 位 Java 或内存参数超过了它支持的范围。",
+      "advice": [
+        "到设置 → Java 里下载并切换到 64 位 Java 17 或 21。",
+        "把最大内存调低到 2048 MB 以下再试一次。"
+      ]
+    },
+    "javaTooOld": {
+      "title": "Java 版本过低",
+      "cause": "游戏或 Mod 是用更高版本的 Java 编译的，当前 Java 无法识别它的 class 文件。",
+      "advice": [
+        "打开设置 → Java，按游戏版本下载对应 Java：1.17 以下用 Java 8，1.18～1.20.4 用 Java 17，1.20.5 以上用 Java 21。",
+        "下载完成后在版本详情或启动设置里选择新下载的 Java。"
+      ]
+    },
+    "javaTooNew": {
+      "title": "Java 版本过高",
+      "cause": "旧版游戏、Forge 或 Mod 只能运行在 Java 8，当前 Java 版本太新导致兼容性错误。",
+      "advice": [
+        "打开设置 → Java 下载 Java 8。",
+        "把该版本的 Java 切换为 Java 8 后重新启动。"
+      ]
+    },
+    "javaVirtualMachine": {
+      "title": "Java 虚拟机类型不兼容",
+      "cause": "当前使用的是 OpenJ9 等非 HotSpot 虚拟机，Minecraft 和多数 Mod 不支持。",
+      "advice": [
+        "到设置 → Java 下载启动器提供的 Temurin（HotSpot）Java。",
+        "在版本设置中改用新下载的 Java 再启动。"
+      ]
+    },
+    "graphicsDriver": {
+      "title": "显卡驱动异常",
+      "cause": "创建游戏窗口或初始化 OpenGL 失败，通常是显卡驱动过旧、远程桌面环境或双显卡切换导致。",
+      "advice": [
+        "到显卡官网更新 NVIDIA / AMD / Intel 驱动后重启电脑。",
+        "不要通过远程桌面启动游戏，改用本机屏幕。",
+        "笔记本用户请在显卡控制面板里把 Java 设置为使用独立显卡。"
+      ]
+    },
+    "openGLUnsupported": {
+      "title": "电脑不支持所需的 OpenGL",
+      "cause": "当前显卡或驱动不支持游戏要求的 OpenGL 版本，常见于老旧核显或未安装显卡驱动。",
+      "advice": [
+        "安装或更新显卡驱动。",
+        "降低游戏分辨率并关闭光影后重试。",
+        "如果仍然失败，请更换支持 OpenGL 3.2 以上的显卡。"
+      ]
+    },
+    "modMissing": {
+      "title": "缺少 Mod 前置依赖",
+      "cause": "某个 Mod 需要的前置 Mod 没有安装，或版本不匹配，加载器因此拒绝启动。",
+      "advice": [
+        "按日志里提示的 Mod 名称，到 Mod 管理页搜索并安装它要求的前置。",
+        "检查 Fabric API、Forge 配置库等常用前置是否已安装。",
+        "安装完成后重新启动游戏。"
+      ]
     },
     "modConflict": {
-      "title": "Mod 冲突或缺少依赖",
-      "advice": "Mod 之间存在冲突或缺少前置依赖。请逐个禁用最近安装的 Mod，或到 Mod 管理页检查并安装缺失的依赖。"
+      "title": "Mod 冲突或重复安装",
+      "cause": "两个 Mod 修改了同一处内容，或同一个 Mod 被安装了多个版本。",
+      "advice": [
+        "打开 Mod 管理页，删除重复的 Mod，只保留一个版本。",
+        "逐个禁用最近安装的 Mod，用排除法找出冲突项。",
+        "确认 OptiFine、Sodium、光影类 Mod 没有重复安装。"
+      ]
     },
-    "versionCorrupt": {
+    "mixinFailed": {
+      "title": "Mixin 注入失败",
+      "cause": "Mod 的 Mixin 无法注入到游戏代码，通常是 Mod 与游戏版本、加载器版本不匹配。",
+      "advice": [
+        "确认所有 Mod 都支持当前游戏版本和加载器版本。",
+        "删除日志中提到的那个 Mod，或更新到适配版本。",
+        "不要把 Forge 版 Mod 放进 Fabric 版本，反之亦然。"
+      ]
+    },
+    "optifineConflict": {
+      "title": "OptiFine 与其他 Mod 冲突",
+      "cause": "OptiFine 修改了游戏渲染代码，容易与 Sodium、光影或其他优化 Mod 冲突。",
+      "advice": [
+        "删除 OptiFine，改用 Sodium + Iris 等现代优化组合。",
+        "如果必须使用 OptiFine，请移除与其冲突的优化 Mod。",
+        "确认没有同时安装两个版本的光影核心。"
+      ]
+    },
+    "modLoaderBroken": {
+      "title": "模组加载器安装不完整",
+      "cause": "Forge / NeoForge / Fabric 的库文件缺失或版本不匹配，游戏找不到启动入口。",
+      "advice": [
+        "到版本详情页点击“补全文件”，让启动器重新下载缺失的库。",
+        "仍然失败时删除该版本并重新安装加载器。",
+        "安装加载器时请保持网络稳定，避免下载中断。"
+      ]
+    },
+    "fileCorrupt": {
       "title": "游戏核心文件损坏",
-      "advice": "版本核心文件缺失或损坏。请到版本详情页点击“补全文件”，必要时重新安装该版本。"
+      "cause": "客户端 jar、库文件或 Mod 压缩包损坏，Java 无法读取。",
+      "advice": [
+        "到版本详情页点击“补全文件”自动修复。",
+        "删除损坏的 Mod 后重新下载。",
+        "必要时重新安装该游戏版本。"
+      ]
     },
-    "graphics": {
-      "title": "图形驱动或显示设置异常",
-      "advice": "显卡驱动可能过旧或不被支持。请更新显卡驱动，并尝试降低游戏分辨率后重试。"
+    "fileChanged": {
+      "title": "游戏文件被手动改动",
+      "cause": "核心 jar 或 Mod 被解压、替换或修改，导致签名和校验失败。",
+      "advice": [
+        "不要手动解压 Mod 压缩包，保持 .jar 原样。",
+        "到版本详情页点击“补全文件”恢复被改动的文件。",
+        "删除 .jar 解压后残留的文件夹。"
+      ]
+    },
+    "entityCrash": {
+      "title": "某个实体导致游戏崩溃",
+      "cause": "游戏在更新某个实体时出错，常见于生物 Mod 或实体数据损坏。",
+      "advice": [
+        "按日志里的实体类型排查对应的 Mod。",
+        "尝试删除该实体所在的区块或回退存档备份。",
+        "更新或移除相关的生物 / 实体 Mod。"
+      ]
+    },
+    "blockCrash": {
+      "title": "某个方块或模型导致游戏崩溃",
+      "cause": "游戏在渲染方块模型时出错，通常是资源包或方块 Mod 不兼容。",
+      "advice": [
+        "暂时移除最近添加的资源包或方块 Mod。",
+        "按日志里的方块名称定位问题 Mod。",
+        "确认资源包分辨率与游戏版本匹配。"
+      ]
+    },
+    "configError": {
+      "title": "配置文件损坏",
+      "cause": "某个 Mod 或游戏的配置文件格式错误，加载时解析失败。",
+      "advice": [
+        "删除日志中提示的配置文件后重新启动，让游戏重新生成。",
+        "把 config 文件夹备份后清空，再逐个恢复排查。"
+      ]
+    },
+    "debugCrash": {
+      "title": "手动触发的调试崩溃",
+      "cause": "游戏是通过调试快捷键主动崩溃的，并不是真正的故障。",
+      "advice": [
+        "直接重新启动游戏即可。",
+        "不要重复按调试崩溃快捷键。"
+      ]
     },
     "network": {
       "title": "网络连接失败",
-      "advice": "启动时无法访问所需服务器。请检查网络连接，或在设置中切换下载源后重试。"
+      "cause": "启动或登录时无法访问所需服务器，可能是网络中断、DNS 异常或下载源不可用。",
+      "advice": [
+        "检查网络连接后重试。",
+        "到设置 → 下载里切换下载源。",
+        "如果使用代理或加速器，请先关闭再试。"
+      ]
     },
     "permission": {
       "title": "文件访问被拒绝",
-      "advice": "启动器没有权限访问游戏目录。请将游戏目录移动到有写入权限的位置，或以管理员身份运行启动器。"
+      "cause": "启动器或游戏没有权限读写游戏目录。",
+      "advice": [
+        "把游戏目录移动到非系统盘（例如 D 盘）后重试。",
+        "右键启动器选择“以管理员身份运行”。",
+        "检查杀毒软件是否拦截了游戏目录。"
+      ]
     },
     "generic": {
       "title": "游戏启动失败",
-      "advice": "游戏进程异常退出。请查看下方日志，或尝试重新启动；如果安装了 Mod，请检查兼容性。"
+      "cause": "游戏进程异常退出，日志里没有匹配到常见原因。",
+      "advice": [
+        "展开下方详情查看完整日志，确认最后的报错行。",
+        "如果安装了 Mod，先全部禁用再逐个启用排查。",
+        "把复制的崩溃日志发到反馈群，便于进一步定位。"
+      ]
     },
     "dialogTitle": "游戏崩溃了",
     "unknownReason": "没有拿到明确的崩溃原因，可以展开详情查看日志。",
     "exitCodeShort": "退出代码 {{code}}",
     "reportPath": "崩溃报告：{{path}}",
+    "rawReason": "原始报错（可复制给开发者）",
+    "relatedComponents": "日志中出现的可疑组件：{{list}}",
     "showDetails": "展开崩溃详情",
     "hideDetails": "收起详情",
     "detailsTitle": "崩溃详情",
     "logTitle": "游戏日志",
-    "copyDetails": "复制崩溃信息",
+    "copyLog": "复制日志",
     "copied": "已复制",
     "openGameDir": "打开游戏目录",
-    "footerHint": "把复制的崩溃信息发到反馈群，能更快定位问题。",
+    "openReportDir": "打开崩溃报告目录",
+    "footerHint": "按上面的建议处理后重新启动；如果仍然崩溃，把复制的日志发到反馈群。",
     "export": {
       "version": "版本：{{version}}",
       "exitCode": "退出代码：{{code}}",
       "reason": "原因：{{reason}}",
       "reportPath": "崩溃报告：{{path}}"
     }
+  },
+  "studio": {
+    "title": "蓝柚界面工坊",
+    "subtitle": "导航、布局与外观都可以自己改，保存后立即生效",
+    "back": "返回外观",
+    "library": "组件库",
+    "libraryHint": "把组件拖到右侧画布上即可加入，双击也可以直接添加。",
+    "tabLibrary": "组件",
+    "tabLayers": "图层",
+    "tabThemes": "主题",
+    "layers": "画布图层",
+    "layersHint": "点选图层可定位到对应页面，选中后按 Delete 删除。",
+    "layersEmpty": "画布上还没有模块",
+    "layerCount": "{{count}} 个",
+    "builtin": {
+      "title": "页面内置组件",
+      "version": "版本号区块",
+      "actions": "快捷操作",
+      "launch": "启动按钮",
+      "remove": "删除",
+      "restore": "恢复"
+    },
+    "canvasHint": "画布与真实启动器同源渲染，拖动模块即可调整位置，所有界面都能分别设计。点画布里的任何组件都能直接选中并删除。",
+    "block": {
+      "nav": "导航栏",
+      "homeVersion": "版本号区块",
+      "homeActions": "快捷操作",
+      "homeLaunch": "启动按钮",
+      "homeRecommendations": "推荐位",
+      "homeLogs": "游戏日志",
+      "homeNoVersion": "未安装版本提示",
+      "versionsHeader": "下载页顶部",
+      "versionsInstalled": "已安装版本列表",
+      "versionsAvailable": "可下载版本列表",
+      "multiplayerHeader": "联机页标题",
+      "multiplayerRole": "身份选择",
+      "multiplayerRoom": "房间状态",
+      "multiplayerCore": "联机组件提示",
+      "multiplayerHostSettings": "房间设置",
+      "multiplayerLogs": "联机日志",
+      "accountsHeader": "账号页标题",
+      "accountsList": "账号列表",
+      "settingsHeader": "设置页标题",
+      "settingsTabs": "设置分类",
+      "settingsContent": "设置内容"
+    },
+    "blockHint": "这是启动器自带的组件，删除后会从界面移除；在图层里随时可以恢复。",
+    "contextProperties": "查看属性",
+    "navItems": "导航入口",
+    "importWallpaper": "导入壁纸",
+    "customWallpaperEmpty": "壁纸库还是空的，点 + 导入一张本地图片",
+    "scope": {
+      "all": "全部页面",
+      "home": "首页",
+      "versions": "下载",
+      "multiplayer": "联机",
+      "accounts": "账号",
+      "settings": "设置"
+    },
+    "group": {
+      "button": "按钮",
+      "card": "卡片",
+      "nav": "导航与页面",
+      "status": "状态与信息"
+    },
+    "widget": {
+      "quickLaunch": "启动按钮",
+      "quickLaunchDesc": "与首页完全相同，点击直接启动游戏",
+      "stopButton": "停止游戏按钮",
+      "openFolderButton": "打开游戏目录",
+      "refreshButton": "刷新版本列表",
+      "installButton": "安装版本按钮",
+      "addAccountButton": "添加账号按钮",
+      "importButton": "导入整合包按钮",
+      "studioButton": "打开界面工坊",
+      "serverCard": "联机房间卡",
+      "recommendationCard": "推荐模组卡",
+      "systemCard": "系统信息卡",
+      "memoryCard": "内存分配卡",
+      "navBar": "完整导航栏",
+      "pageTitle": "页面大标题",
+      "pageTabs": "页面分类标签",
+      "searchBar": "搜索框",
+      "accountBadge": "账号信息条",
+      "logPanel": "游戏日志面板",
+      "progressCard": "启动进度卡",
+      "versionBadge": "版本标签",
+      "openFolder": "打开目录",
+      "refresh": "刷新版本",
+      "install": "安装版本",
+      "importPack": "导入整合包",
+      "importHint": "把整合包文件拖进窗口即可导入",
+      "openStudio": "界面工坊",
+      "serverTitle": "联机房间",
+      "notConnected": "未连接",
+      "recommendTitle": "为你推荐",
+      "systemTitle": "系统信息",
+      "javaLabel": "Java",
+      "versionLabel": "版本",
+      "pageEyebrow": "页面",
+      "pageTitleDefault": "页面标题",
+      "tabAll": "全部",
+      "searchPlaceholder": "搜索版本、模组、整合包",
+      "logsTitle": "游戏日志",
+      "logsIdle": "启动游戏后这里会显示日志",
+      "progressTitle": "启动进度",
+      "progressIdle": "等待启动",
+      "noFolder": "还没有设置游戏目录",
+      "versionCard": "版本号区块",
+      "versionCardDesc": "与首页完全相同的大版本号展示",
+      "accountCard": "账号卡片",
+      "accountCardDesc": "显示当前账号并跳转账号管理",
+      "multiplayerCard": "联机入口",
+      "multiplayerCardDesc": "快速进入联机页面",
+      "notice": "公告模块",
+      "noticeDesc": "自定义一段提示文字",
+      "noticeTitle": "公告",
+      "noticeDefault": "在这里写下你想显示的提示",
+      "quickLaunchTitle": "启动游戏",
+      "versionTitle": "当前版本",
+      "accountTitle": "当前账号",
+      "multiplayerTitle": "联机大厅",
+      "multiplayerHint": "与好友一起进入世界",
+      "noVersion": "还没有安装版本",
+      "noAccount": "还没有登录账号",
+      "limit": "画布最多放置 24 个模块",
+      "remove": "删除模块",
+      "scope": "生效页面",
+      "size": "模块尺寸",
+      "sizeSm": "小",
+      "sizeMd": "中",
+      "sizeLg": "大",
+      "noticeText": "公告文字",
+      "noticePlaceholder": "写下要展示的公告内容",
+      "radius": "模块圆角",
+      "opacity": "模块不透明度",
+      "followTheme": "跟随主题"
+    },
+    "myThemes": "我的主题",
+    "noThemes": "还没有保存的主题",
+    "applyTheme": "应用",
+    "deleteTheme": "删除主题",
+    "deleteConfirm": "确定删除主题「{{name}}」吗？",
+    "themeDeleted": "主题已删除",
+    "preview": "实时预览",
+    "previewHint": "与真实启动器 1:1 渲染，只做等比缩放，不是另画的界面",
+    "properties": "属性",
+    "themeInfo": "主题信息",
+    "name": "主题名称",
+    "namePlaceholder": "给主题起个名字",
+    "author": "作者",
+    "authorPlaceholder": "你的名字",
+    "nav": "导航",
+    "navPosition": "导航位置",
+    "navStyle": "导航样式",
+    "navBottom": "底部",
+    "navTop": "顶部",
+    "navLeft": "左侧",
+    "navRight": "右侧",
+    "styleText": "纯文字",
+    "stylePill": "胶囊",
+    "styleUnderline": "下划线",
+    "showLabels": "显示导航文字",
+    "showAccount": "显示账号信息",
+    "home": "首页",
+    "homeLayout": "首页布局",
+    "layoutSplit": "左右分栏",
+    "layoutCenter": "居中",
+    "layoutStack": "上下堆叠",
+    "showRecommendations": "显示推荐位",
+    "look": "外观",
+    "primaryColor": "主题色",
+    "radius": "圆角",
+    "buttonShape": "按钮形状",
+    "shapeRounded": "圆角",
+    "shapePill": "胶囊",
+    "shapeSquare": "直角",
+    "font": "字体",
+    "fontSystem": "系统默认",
+    "fontSerif": "衬线",
+    "fontMono": "等宽",
+    "density": "界面密度",
+    "densityCompact": "紧凑",
+    "densityNormal": "标准",
+    "densityRelaxed": "宽松",
+    "background": "背景",
+    "backgroundOpacity": "不透明度",
+    "backgroundBlur": "模糊",
+    "wallpaperGroup": "内置壁纸",
+    "components": {
+      "nav": "导航栏",
+      "launch": "启动按钮",
+      "version": "版本选择",
+      "account": "账号卡片",
+      "theme": "主题色",
+      "typography": "圆角与字体",
+      "background": "背景",
+      "recommend": "推荐位"
+    },
+    "reset": "恢复默认",
+    "save": "保存并应用",
+    "export": "导出 .lui",
+    "import": "导入 .lui",
+    "saved": "主题已应用并保存",
+    "resetDone": "已恢复默认主题，保存后生效",
+    "exported": "主题已导出到 {{path}}",
+    "imported": "已导入主题：{{name}}",
+    "importFailed": "导入失败：{{detail}}",
+    "exportFailed": "导出失败：{{detail}}",
+    "unsaved": "未保存"
   },
   "errors": {
     "modpack": {
@@ -918,7 +1351,10 @@
       "startFailed": "启动联机失败: {{detail}}",
       "stopFailed": "停止联机失败: {{detail}}",
       "statusFailed": "获取联机状态失败: {{detail}}",
-      "pingFailed": "检测中转服务器延迟失败: {{detail}}"
+      "pingFailed": "检测中转服务器延迟失败: {{detail}}",
+      "dnsTimeout": "DNS 解析超时",
+      "dnsNoAddress": "DNS 未返回可用地址",
+      "connectTimeout": "连接中转服务器超时"
     },
     "account": {
       "readFileFailed": "读取账号文件失败: {{detail}}",
@@ -991,7 +1427,9 @@
       "notFound": "未找到可用的 Java 运行时，请添加 Java 路径或自动下载",
       "downloadFailed": "Java 下载失败: {{detail}}",
       "extractFailed": "Java 解压失败: {{detail}}",
-      "unsupportedPlatform": "当前平台不支持自动下载 Java"
+      "unsupportedPlatform": "当前平台不支持自动下载 Java",
+      "mirrorUnavailable": "Java 镜像暂时不可用: {{status}}",
+      "mirrorNoBuild": "镜像中没有找到 Java {{detail}} 的安装包"
     },
     "update": {
       "checkNetworkFailed": "检查更新失败 (网络错误): {{detail}}",
@@ -1024,6 +1462,8 @@
       "serializeVersionJsonFailed": "序列化版本 JSON 失败: {{detail}}",
       "writeVersionJsonFailed": "写入版本 JSON 失败: {{detail}}",
       "fetchForgeManifestFailed": "获取 Forge 清单失败: {{detail}}",
+      "fetchForgeMetaFailed": "获取 Forge 版本元数据失败: {{detail}}",
+      "readForgeMetaFailed": "读取 Forge 版本元数据失败: {{detail}}",
       "forgeNotSupported": "Forge 不支持版本 {{detail}}",
       "readForgeResponseFailed": "读取 Forge 响应失败: {{detail}}",
       "forgeNotImplemented": "Forge 安装功能尚未实现，请使用 Fabric 加载器",

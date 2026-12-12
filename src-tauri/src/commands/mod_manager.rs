@@ -55,12 +55,14 @@ pub async fn search_modrinth(
     query: String,
     version: Option<String>,
     loader: Option<String>,
+    offset: Option<u32>,
 ) -> Result<Vec<ModInfo>, I18nError> {
     crate::services::mod_platform::modrinth::search_modrinth(
         &state,
         &query,
         version.as_deref(),
         loader.as_deref(),
+        offset,
     )
     .await
 }
@@ -336,11 +338,10 @@ fn collect_installed_mods(
             minecraft_dir,
             Some(version_id),
         );
-        let is_isolated = crate::services::version::meta::read_version_meta(
+        let is_isolated = crate::services::version::meta::effective_is_isolated(
             minecraft_dir,
             version_id,
-        )
-        .is_isolated;
+        );
         read_mods_in_dir(&mods_dir, version_id, is_isolated, &mut results)?;
     } else {
         // 扫描全局 mods
@@ -360,14 +361,21 @@ fn collect_installed_mods(
                     .and_then(|n| n.to_str())
                     .unwrap_or("unknown")
                     .to_string();
-                let meta = crate::services::version::meta::read_version_meta(
+                if !crate::services::version::meta::effective_is_isolated(
                     minecraft_dir,
                     &version_id,
-                );
-                if !meta.is_isolated {
+                ) {
                     continue;
                 }
-                let mods_dir = path.join("mods");
+                // 加载器子版本的内容属于本体版本，跳过避免重复
+                let base_id =
+                    crate::services::version::meta::base_version_id(minecraft_dir, &version_id);
+                if base_id != version_id {
+                    continue;
+                }
+                let mods_dir =
+                    crate::utils::paths::get_version_instance_dir(minecraft_dir, &version_id)
+                        .join("mods");
                 read_mods_in_dir(&mods_dir, &version_id, true, &mut results)?;
             }
         }

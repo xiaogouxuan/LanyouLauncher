@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { PageTransition } from "@/components/common/PageTransition";
+import { DownloadTabs } from "@/components/download/DownloadTabs";
 import { EmptyState } from "@/components/common/EmptyState";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { VersionIcon } from "@/components/game/VersionIcon";
@@ -381,9 +382,7 @@ export default function Mods() {
     <PageTransition>
       <div className="p-5 space-y-3.5 h-full flex flex-col">
         <div className="flex items-center justify-between gap-3 shrink-0 pb-3 border-b border-outline-variant">
-          <div>
-            <h1 className="wallpaper-text text-[18px] font-semibold tracking-tight">{t("mod.title")}</h1>
-          </div>
+          <DownloadTabs />
           <div className="segmented">
             <button
               className={`segmented-item ${activeTab === "installed" ? "segmented-item-active" : "segmented-item-idle"}`}

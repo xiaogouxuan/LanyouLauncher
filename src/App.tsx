@@ -1,8 +1,9 @@
 import { RouterProvider } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { router } from "@/router";
 import { ErrorBoundary } from "@/components/common/ErrorBoundary";
+import { RuntimeGate } from "@/components/common/RuntimeGate";
 import { SplashScreen, AppReveal } from "@/components/common/SplashScreen";
 import { ToastProvider } from "@/components/ui/Toast";
 import { UpdateDialog } from "@/components/update/UpdateDialog";
@@ -16,7 +17,12 @@ import { versionService } from "@/services/versionService";
 import { settingsService } from "@/services/settingsService";
 import { taskService } from "@/services/taskService";
 import { launchService } from "@/services/launchService";
-import { BRAND_THEME_COLOR, builtinWallpaperThemeColor, builtinWallpaperTone, type TextTone } from "@/lib/wallpaperTheme";
+import { BRAND_THEME_COLOR, builtinWallpaperImage, builtinWallpaperThemeColor, builtinWallpaperTone, extractImageAccentColor, type TextTone } from "@/lib/wallpaperTheme";
+import { applyUITheme } from "@/lib/uiTheme";
+import { isStudioPreview } from "@/lib/studioPreview";
+
+/** 工坊预览窗口按需加载，避免主窗口也执行预览初始化 */
+const StudioPreviewApp = lazy(() => import("@/components/studio/StudioPreviewApp"));
 
 function DataInitializer({ children }: { children: React.ReactNode }) {
   const { setAccounts, setActiveAccount } = useAccountStore();
@@ -69,9 +75,11 @@ function DataInitializer({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useUIStore((s) => s.theme);
   const settings = useSettingsStore((s) => s.settings);
+  /** 自定义壁纸自动提取的主题色 */
+  const [customAccent, setCustomAccent] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -93,6 +101,11 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
+  // 应用界面主题：圆角、字体、密度、按钮形状等全局变量
+  useEffect(() => {
+    applyUITheme(settings.ui_theme);
+  }, [settings.ui_theme]);
+
   // 应用背景图 CSS 变量
   useEffect(() => {
     const root = document.documentElement;
@@ -111,7 +124,7 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else if (settings.wallpaper.startsWith("solid:")) {
       solidColor = settings.wallpaper.slice(6) || "transparent";
     } else if (settings.wallpaper) {
-      imageSrc = `/img/${settings.wallpaper}.jpg`;
+      imageSrc = builtinWallpaperImage(settings.wallpaper);
       imageUrl = `url(${imageSrc})`;
     }
 
@@ -142,6 +155,7 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     if (preset && imageSrc) applyTonePreset(preset);
 
     if (!imageSrc) {
+      clearIndividualTextColors();
       if (solidColor !== "transparent") {
         const rgb = hexToRgb(solidColor);
         if (rgb) {
@@ -151,6 +165,7 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
           const color = light ? "#1B1B1F" : "#FFFFFF";
           root.style.setProperty("--wallpaper-text-color", color);
           root.style.setProperty("--wallpaper-text-color-mid", color);
+          root.style.setProperty("--wallpaper-text-color-low", color);
           root.style.setProperty("--wallpaper-text-color-bottom", color);
           root.style.setProperty(
             "--wallpaper-contrast-color",
@@ -164,7 +179,22 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     let disposed = false;
     let cleanup: (() => void) | null = null;
 
-    createWallpaperProbe(imageSrc).then((probe) => {
+    // 自定义壁纸通过 asset 协议读取像素可能被浏览器拦截，
+    // 改由后端读成 data URL，保证文字对比度检测拿得到真实像素
+    const buildProbe = async (): Promise<WallpaperProbe | null> => {
+      if (settings.background_image) {
+        try {
+          const dataUrl = await settingsService.readImageDataUrl(settings.background_image);
+          const fromFile = await createWallpaperProbe(dataUrl);
+          if (fromFile) return fromFile;
+        } catch {
+          // 后端读取失败时继续尝试 asset 协议
+        }
+      }
+      return createWallpaperProbe(imageSrc);
+    };
+
+    buildProbe().then((probe) => {
       if (disposed || !probe) return;
 
       const apply = () => {
@@ -174,24 +204,18 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
         paintTextColor(probe, measureTextRects([".wallpaper-text"]), {
           colorVariable: "--wallpaper-text-color",
           shadowVariable: "--wallpaper-text-shadow",
-          darkMedianLightness: 72,
-          darkMinLightness: 58,
         }, relativeRegion(0.05, 0.35, 0.09, 0.2));
 
         // 中部问候语
         paintTextColor(probe, measureTextRects([".wallpaper-text-mid"]), {
           colorVariable: "--wallpaper-text-color-mid",
           shadowVariable: "--wallpaper-text-shadow-mid",
-          darkMedianLightness: 72,
-          darkMinLightness: 58,
         }, relativeRegion(0.08, 0.56, 0.6, 0.78));
 
         // 中下部的小标题、提示语（比问候语更低，背景往往已经是深色植被）
         paintTextColor(probe, measureTextRects([".wallpaper-text-low"]), {
           colorVariable: "--wallpaper-text-color-low",
           shadowVariable: "--wallpaper-text-shadow-low",
-          darkMedianLightness: 72,
-          darkMinLightness: 58,
         }, relativeRegion(0.05, 0.55, 0.66, 0.8));
 
         // 底部导航：只取未选中标签的文字，避免把选中胶囊自己的深色也算进背景
@@ -199,11 +223,10 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
           colorVariable: "--wallpaper-text-color-bottom",
           contrastVariable: "--wallpaper-contrast-color",
           shadowVariable: "--wallpaper-text-shadow-bottom",
-          // 导航栏压在草地、树叶这类高频画面上，只有接近纯白的背景才用深色文字
-          darkMedianLightness: 88,
-          darkMinLightness: 80,
-          forceShadow: true,
         }, relativeRegion(0.02, 0.5, 0.9, 0.98));
+
+        // 逐元素精确定色：每块文字按自己压着的像素决定黑白
+        paintElementTextColors(probe);
       };
 
       apply();
@@ -221,21 +244,57 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
       cleanup = () => {
         window.removeEventListener("resize", onResize);
         unsubscribeRoute();
+        clearIndividualTextColors();
       };
     });
 
     return () => {
       disposed = true;
+      clearIndividualTextColors();
       cleanup?.();
     };
   }, [settings.wallpaper, settings.background_image, settings.background_opacity, settings.background_blur]);
 
-  // 应用主题主色：跟随内置壁纸时用壁纸配套色，手动选色后以调色盘为准
+  // 自定义壁纸：自动提取画面中占比最高的颜色作为主题色
+  useEffect(() => {
+    if (!settings.background_image || !settings.theme_color_auto) {
+      setCustomAccent(null);
+      return;
+    }
+
+    let disposed = false;
+
+    (async () => {
+      let src = "";
+      try {
+        // 后端读成 data URL，避免 asset 协议污染画布导致取色失败
+        src = await settingsService.readImageDataUrl(settings.background_image);
+      } catch {
+        try {
+          src = convertFileSrc(settings.background_image);
+        } catch {
+          return;
+        }
+      }
+      const color = await extractImageAccentColor(src);
+      if (!disposed) setCustomAccent(color);
+    })();
+
+    return () => {
+      disposed = true;
+    };
+  }, [settings.background_image, settings.theme_color_auto]);
+
+  // 应用主题主色：跟随壁纸时用壁纸配套色，手动选色后以调色盘为准
   useEffect(() => {
     const root = document.documentElement;
+    // 纯色壁纸没有配套预设，直接把纯色本身当作主题色
+    const solidWallpaper = settings.wallpaper.startsWith("solid:")
+      ? settings.wallpaper.slice(6)
+      : null;
     const wallpaperColor = settings.background_image
-      ? null
-      : builtinWallpaperThemeColor(settings.wallpaper);
+      ? customAccent
+      : solidWallpaper || builtinWallpaperThemeColor(settings.wallpaper);
     const hex =
       settings.theme_color_auto && wallpaperColor
         ? wallpaperColor
@@ -261,6 +320,7 @@ function ThemeProvider({ children }: { children: React.ReactNode }) {
     settings.theme_color_auto,
     settings.wallpaper,
     settings.background_image,
+    customAccent,
   ]);
 
   // 界面材质：solid（默认纯色）/ frosted（磨砂玻璃）/ liquid（液态玻璃）
@@ -308,12 +368,6 @@ interface TextPaintOptions {
   colorVariable: string;
   contrastVariable?: string;
   shadowVariable?: string;
-  /** 只有中部感知亮度达到该值才使用深色文字 */
-  darkMedianLightness: number;
-  /** 暗部亮度也要达到该值，否则宁可继续用白色（防止深色文字压进阴影里） */
-  darkMinLightness: number;
-  /** 无论对比如何都带一层描影（导航这类压在复杂纹理上的文字） */
-  forceShadow?: boolean;
 }
 
 /** 把壁纸绘制到一张中等分辨率的画布上，供后续反复取样 */
@@ -373,11 +427,7 @@ function applyTonePreset(tone: { top: TextTone; mid: TextTone; bottom: TextTone 
   root.style.setProperty("--wallpaper-text-shadow-mid", "none");
   root.style.setProperty("--wallpaper-text-color-low", tone.mid === "light" ? TEXT_LIGHT : TEXT_DARK);
   root.style.setProperty("--wallpaper-text-shadow-low", "none");
-  // 白字压在草地、树叶上时先给一层最轻的描影，等取样结果出来再决定是否加强
-  root.style.setProperty(
-    "--wallpaper-text-shadow-bottom",
-    tone.bottom === "light" ? "0 1px 3px rgb(0 0 0 / 0.35)" : "none",
-  );
+  root.style.setProperty("--wallpaper-text-shadow-bottom", "none");
 }
 
 /**
@@ -389,6 +439,8 @@ function measureTextRects(selectors: string[]): RectBox[] {
   const boxes: RectBox[] = [];
   for (const selector of selectors) {
     for (const element of Array.from(document.querySelectorAll(selector))) {
+      // 界面工坊是独立工具面板，不参与壁纸文字取样
+      if (element.closest(".studio-root")) continue;
       const style = window.getComputedStyle(element);
       if (
         style.display === "none" ||
@@ -462,14 +514,6 @@ function luminanceToLightness(luminance: number): number {
   return Math.min(100, Math.max(0, 116 * value - 16));
 }
 
-interface LightnessStats {
-  p10: number;
-  p25: number;
-  p50: number;
-  p75: number;
-  p90: number;
-}
-
 function percentile(sorted: number[], ratio: number): number {
   const index = Math.min(
     sorted.length - 1,
@@ -478,15 +522,14 @@ function percentile(sorted: number[], ratio: number): number {
   return sorted[index];
 }
 
-/** 取样并写入对应的 CSS 变量 */
-function paintTextColor(
+/** 根据矩形覆盖的像素决定这块文字该用白字还是深色字 */
+function pickTextColor(
   probe: WallpaperProbe,
   rects: RectBox[],
-  options: TextPaintOptions,
   fallbackRect?: RectBox,
-) {
+): string | null {
   const samples = rects.length > 0 ? rects : fallbackRect ? [fallbackRect] : [];
-  if (samples.length === 0) return;
+  if (samples.length === 0) return null;
 
   // 逐块取样：只收集文字覆盖到的像素，不把整行空白平均进来
   const lightness: number[] = [];
@@ -511,47 +554,125 @@ function paintTextColor(
     }
   }
 
-  if (lightness.length < 16) return;
+  if (lightness.length < 16) return null;
   lightness.sort((a, b) => a - b);
 
-  const stats: LightnessStats = {
-    p10: percentile(lightness, 0.1),
-    p25: percentile(lightness, 0.25),
-    p50: percentile(lightness, 0.5),
-    p75: percentile(lightness, 0.75),
-    p90: percentile(lightness, 0.9),
-  };
+  const medianLightness = percentile(lightness, 0.5);
+  // 把感知亮度 L* 还原成相对亮度 Y，用于计算 WCAG 对比度
+  const medianLuminance = (() => {
+    const l = medianLightness;
+    return l <= 8 ? l / 903.3 : Math.pow((l + 16) / 116, 3);
+  })();
 
-  // 只有背景整体足够亮、且暗部也不暗时才用深色文字；
-  // 其余情况一律白字——壁纸场景里「深色文字压进阴影」比「白字略糊」更难接受。
-  const useLightText =
-    stats.p50 < options.darkMedianLightness ||
-    stats.p25 < options.darkMinLightness;
+  // 分别计算白字与深色字压在这片区域的中位亮度上的对比度，取更高的那个。
+  // 壁纸场景下不做描影/发光，只靠纯色保证可读性。
+  const whiteContrast = 1.05 / (medianLuminance + 0.05);
+  const blackContrast = (medianLuminance + 0.05) / (0.0085 + 0.05);
+  // 同等可读性时优先白字，符合壁纸上的观感
+  return whiteContrast >= blackContrast * 0.98 ? "#FFFFFF" : "#15161A";
+}
+
+/** 取样并写入对应的 CSS 变量（用于没有具体 DOM 元素的兜底场景） */
+function paintTextColor(
+  probe: WallpaperProbe,
+  rects: RectBox[],
+  options: TextPaintOptions,
+  fallbackRect?: RectBox,
+) {
+  const color = pickTextColor(probe, rects, fallbackRect);
+  if (!color) return;
 
   const root = document.documentElement;
-  root.style.setProperty(options.colorVariable, useLightText ? "#FFFFFF" : "#15161A");
+  root.style.setProperty(options.colorVariable, color);
 
   if (options.contrastVariable) {
     root.style.setProperty(
       options.contrastVariable,
-      useLightText ? "#15161A" : "#FFFFFF",
+      color === "#FFFFFF" ? "#15161A" : "#FFFFFF",
     );
   }
 
   if (options.shadowVariable) {
-    const contrastDelta = useLightText ? 100 - stats.p50 : stats.p50 - 5;
-    const spread = stats.p90 - stats.p10;
-    const needShadow =
-      options.forceShadow || contrastDelta < 42 || spread > 34;
+    // 明确关闭文字阴影，避免出现发光的“AI 味”
+    root.style.setProperty(options.shadowVariable, "none");
+  }
+}
 
-    root.style.setProperty(
-      options.shadowVariable,
-      needShadow
-        ? useLightText
-          ? "0 1px 3px rgb(0 0 0 / 0.5), 0 0 10px rgb(0 0 0 / 0.22)"
-          : "0 1px 3px rgb(255 255 255 / 0.7), 0 0 10px rgb(255 255 255 / 0.35)"
-        : "none",
-    );
+/**
+ * 逐元素自动对比度。
+ *
+ * 同类文字不再共用一次取样结果：每一块压在壁纸上的文字
+ * 都只按自己覆盖的像素决定白色还是深色，避免一行字亮、一行字暗时互相拖累。
+ */
+const individuallyStyled: HTMLElement[] = [];
+
+function clearIndividualTextColors() {
+  for (const element of individuallyStyled) {
+    element.style.removeProperty("color");
+  }
+  individuallyStyled.length = 0;
+}
+
+function measureElementTextRects(element: HTMLElement): RectBox[] {
+  const rects: RectBox[] = [];
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  let clientRects: DOMRect[] = Array.from(range.getClientRects());
+  if (clientRects.length === 0) {
+    clientRects = [element.getBoundingClientRect()];
+  }
+  range.detach?.();
+
+  for (const rect of clientRects) {
+    if (rect.width < 3 || rect.height < 3) continue;
+    const pad = 3;
+    rects.push({
+      x: rect.left - pad,
+      y: rect.top - pad,
+      w: rect.width + pad * 2,
+      h: rect.height + pad * 2,
+    });
+  }
+  return rects;
+}
+
+function paintElementTextColors(probe: WallpaperProbe) {
+  clearIndividualTextColors();
+
+  const selectors = [
+    ".wallpaper-text",
+    ".wallpaper-text-mid",
+    ".wallpaper-text-low",
+    ".chrome-btn",
+    "nav .nav-tab",
+  ];
+  const seen = new Set<HTMLElement>();
+
+  for (const selector of selectors) {
+    for (const element of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
+      // 选中胶囊自带实心底色，不参与自动反色；工坊内文字也不参与
+      if (seen.has(element) || element.classList.contains("nav-tab-active")) continue;
+      if (element.closest(".studio-root")) continue;
+      seen.add(element);
+
+      const style = window.getComputedStyle(element);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity) < 0.05
+      ) {
+        continue;
+      }
+
+      const rects = measureElementTextRects(element);
+      if (rects.length === 0) continue;
+
+      const color = pickTextColor(probe, rects);
+      if (!color) continue;
+
+      element.style.color = color;
+      individuallyStyled.push(element);
+    }
   }
 }
 
@@ -590,6 +711,15 @@ function UpdateChecker() {
 }
 
 export default function App() {
+  // 工坊里的预览窗口：只渲染真实界面，不带启动遮罩和数据初始化副作用
+  if (isStudioPreview()) {
+    return (
+      <Suspense fallback={null}>
+        <StudioPreviewApp />
+      </Suspense>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <SplashScreen />
@@ -599,6 +729,7 @@ export default function App() {
             <AppReveal>
               <RouterProvider router={router} />
             </AppReveal>
+            <RuntimeGate />
             <UpdateChecker />
           </ToastProvider>
         </ThemeProvider>

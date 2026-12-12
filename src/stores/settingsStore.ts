@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Settings } from "@/types/settings";
+import { DEFAULT_UI_THEME, normalizeUITheme } from "@/lib/uiTheme";
 
 interface SettingsState {
   settings: Settings;
@@ -19,7 +20,7 @@ const defaultSettings: Settings = {
   default_memory: 4096,
   default_game_dir: "",
   auto_update: true,
-  wallpaper: "img4",
+  wallpaper: "color-1",
   background_image: "",
   background_opacity: 1,
   background_blur: 0,
@@ -27,13 +28,34 @@ const defaultSettings: Settings = {
   theme_color_auto: true,
   ui_material: "solid",
   close_after_launch: false,
+  default_isolation: true,
+  java_mirror: "tsinghua",
+  first_launch_done: false,
+  home_show_recommendations: false,
+  memory_percent: 50,
+  game_priority: "normal",
+  ui_theme: DEFAULT_UI_THEME,
 };
+
+/** 旧版本的设置文件没有 ui_theme，读取时补齐并校验，避免界面变量为 undefined */
+function migrateSettings(settings: Settings): Settings {
+  return {
+    ...settings,
+    wallpaper: /^img\d+$/.test(settings.wallpaper) ? "color-1" : settings.wallpaper,
+    ui_theme: normalizeUITheme(settings.ui_theme),
+  };
+}
 
 export const useSettingsStore = create<SettingsState>()((set) => ({
   settings: defaultSettings,
   loading: false,
   hydrated: false,
-  setSettings: (settings) => set({ settings, hydrated: true }),
+  // 旧版本的内置壁纸（img1~img4）已替换为新壁纸库，读取时统一迁移到第一张
+  setSettings: (settings) =>
+    set({
+      settings: migrateSettings(settings),
+      hydrated: true,
+    }),
   setLoading: (loading) => set({ loading }),
   updateSetting: (key, value) =>
     set((s) => ({

@@ -23,6 +23,7 @@ import { SkinModel3D } from "@/components/account/SkinModel3D";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageTransition } from "@/components/common/PageTransition";
+import { useHiddenBlocks } from "@/lib/uiBlocks";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useTranslation } from "@/i18n";
 import { useAccountStore } from "@/stores/accountStore";
@@ -37,6 +38,7 @@ export default function Accounts() {
   const { t, language } = useTranslation();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const hiddenBlocks = useHiddenBlocks();
   const { accounts, activeAccount, setActiveAccount, setAccounts } = useAccountStore();
 
   const refreshAccounts = useCallback(async () => {
@@ -259,17 +261,22 @@ export default function Accounts() {
   return (
     <PageTransition>
       <div className="p-5 h-full flex flex-col">
-        <header className="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant shrink-0">
-          <div>
-            <h1 className="wallpaper-text text-[18px] font-semibold tracking-tight">{t("account.title")}</h1>
-          </div>
-          <Button size="sm" onClick={() => setShowAddModal(true)}>
-            <Plus size={15} />
-            {t("account.addAccount")}
-          </Button>
-        </header>
+        {!hiddenBlocks.has("accounts.header") && (
+          <header
+            data-ui-block="accounts.header"
+            className="flex items-center justify-between mb-4 pb-3 border-b border-outline-variant shrink-0"
+          >
+            <div>
+              <h1 className="wallpaper-text text-[18px] font-semibold tracking-tight">{t("account.title")}</h1>
+            </div>
+            <Button size="sm" onClick={() => setShowAddModal(true)}>
+              <Plus size={15} />
+              {t("account.addAccount")}
+            </Button>
+          </header>
+        )}
 
-        {accounts.length === 0 ? (
+        {!hiddenBlocks.has("accounts.list") && (accounts.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
             <EmptyState
               icon={<User size={44} className="text-on-surface-variant" />}
@@ -284,7 +291,10 @@ export default function Accounts() {
             />
           </div>
         ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5">
+          <div
+            data-ui-block="accounts.list"
+            className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5"
+          >
             {activeAccount && (
               <section className="rounded-card border border-outline-variant bg-surface-high p-4 shadow-card">
                 <div className="flex items-start gap-5">
@@ -303,7 +313,7 @@ export default function Accounts() {
                         {activeAccount.username}
                       </span>
                       {accountBadges(activeAccount)}
-                      <span className="inline-flex items-center gap-1 h-[18px] px-1.5 text-[11px] font-medium rounded-[3px] bg-primary/8 text-primary border border-primary/25">
+                      <span className="inline-flex items-center gap-1 h-[18px] px-1.5 text-[11px] font-medium rounded-[3px] bg-primary/12 text-primary">
                         <Check size={11} />
                         {t("account.current")}
                       </span>
@@ -484,7 +494,7 @@ export default function Accounts() {
               </section>
             )}
           </div>
-        )}
+        ))}
 
         <Modal
           open={showAddModal}
@@ -716,7 +726,7 @@ export default function Accounts() {
           title={t("account.deleteAccount")}
         >
           <div className="space-y-4">
-            <div className="flex items-start gap-3 p-3.5 rounded-card bg-danger-container border border-danger-border">
+            <div className="flex items-start gap-3 p-3.5 rounded-card bg-danger-container">
               <AlertTriangle size={18} className="text-danger mt-0.5 flex-shrink-0" />
               <div>
                 <p className="text-[13px] font-medium text-on-surface">

@@ -6,5 +6,6 @@ pub mod mod_manager;
 pub mod modpack;
 pub mod settings;
 pub mod system;
+pub mod ui_theme;
 pub mod update;
 pub mod version;

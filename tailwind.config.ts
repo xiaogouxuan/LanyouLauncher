@@ -199,6 +199,7 @@ export default {
         "slide-up": "slideUp 0.18s ease-out forwards",
         "slide-up-small": "slideUpSmall 0.16s ease-out forwards",
         "scale-in": "dialogIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards",
+        "scale-out": "dialogOut 0.12s ease-in forwards",
         "pulse-soft": "pulseSoft 2.4s ease-in-out infinite",
       },
       keyframes: {
@@ -221,6 +222,10 @@ export default {
         dialogIn: {
           "0%": { opacity: "0", transform: "scale(0.972)" },
           "100%": { opacity: "1", transform: "scale(1)" },
+        },
+        dialogOut: {
+          "0%": { opacity: "1", transform: "scale(1)" },
+          "100%": { opacity: "0", transform: "scale(0.98)" },
         },
         pulseSoft: {
           "0%, 100%": { opacity: "1" },

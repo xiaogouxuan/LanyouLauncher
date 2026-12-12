@@ -275,6 +275,19 @@ fn java_match_score(major: Option<u32>, required: u32) -> u32 {
     }
 }
 
+/// 计算某个 Minecraft 版本需要的 Java 主版本。
+/// 优先读取 version.json 中的 javaVersion.majorVersion，否则按版本 ID 推断。
+pub fn required_java_major(version_id: &str, minecraft_dir: &std::path::Path) -> u32 {
+    let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
+    let version_json_path = versions_dir
+        .join(version_id)
+        .join(format!("{}.json", version_id));
+    std::fs::read_to_string(&version_json_path)
+        .ok()
+        .and_then(|content| read_java_version_from_json(&content))
+        .unwrap_or_else(|| infer_required_java_major(version_id))
+}
+
 /// 为指定 Minecraft 版本选择最合适的 Java 运行时。
 /// 优先读取 version.json 中的 javaVersion.majorVersion，否则按版本 ID 推断。
 /// 返回选中的路径与版本号；若 java_paths 为空，返回 "java"。
@@ -283,13 +296,7 @@ pub fn select_java_for_version(
     minecraft_dir: &std::path::Path,
     java_paths: &[String],
 ) -> (String, String) {
-    // 读取 version.json 中的精确要求
-    let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
-    let version_json_path = versions_dir.join(version_id).join(format!("{}.json", version_id));
-    let required = std::fs::read_to_string(&version_json_path)
-        .ok()
-        .and_then(|content| read_java_version_from_json(&content))
-        .unwrap_or_else(|| infer_required_java_major(version_id));
+    let required = required_java_major(version_id, minecraft_dir);
 
     if java_paths.is_empty() {
         return ("java".to_string(), format!("Java {}", required));

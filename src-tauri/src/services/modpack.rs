@@ -46,6 +46,10 @@ enum PackFormat {
     CurseForge,
     Modrinth,
     Lanyou,
+    /// MultiMC / Prism 导出的实例压缩包（instance.cfg + mmc-pack.json）
+    MultiMc,
+    /// MCBBS 规范（mcbbs.packmeta）与 HMCL 自有格式（modpack.json）
+    Mcbbs,
 }
 
 impl PackFormat {
@@ -54,9 +58,24 @@ impl PackFormat {
             "curseforge" => PackFormat::CurseForge,
             "modrinth" => PackFormat::Modrinth,
             "lanyou" => PackFormat::Lanyou,
+            "multimc" | "mmc" | "prism" => PackFormat::MultiMc,
+            "mcbbs" | "hmcl" => PackFormat::Mcbbs,
             _ => PackFormat::Auto,
         }
     }
+}
+
+/// 解压策略：不同整合包把游戏文件放在不同位置
+#[derive(Debug, Clone)]
+enum ExtractPlan {
+    /// CurseForge / Modrinth：overrides、client-overrides
+    Overrides,
+    /// 蓝友自有格式：zip 内以版本目录名开头
+    Lanyou(String),
+    /// MCBBS / HMCL：文件直接铺在根目录（或与清单同级），跳过清单文件
+    Root { strip_prefix: String },
+    /// MultiMC：只取实例目录下的 .minecraft
+    MultiMc { strip_prefix: String },
 }
 
 /// 待下载的整合包文件
@@ -72,8 +91,7 @@ struct PackMeta {
     game_version: String,
     loader: Option<LoaderType>,
     loader_version: Option<String>,
-    /// 自有格式：zip 内的版本目录名
-    lanyou_source_id: Option<String>,
+    extract: ExtractPlan,
     downloads: Vec<PendingDownload>,
 }
 
@@ -200,7 +218,7 @@ pub async fn import_modpack(
         &archive_path,
         &instance_dir,
         &state.minecraft_dir,
-        meta.lanyou_source_id.as_deref(),
+        &meta.extract,
     )?;
 
     // 6. 下载整合包声明的 Mod 文件
@@ -248,13 +266,15 @@ fn read_pack_meta(archive_path: &Path, requested: PackFormat) -> Result<PackMeta
         .file_stem()
         .and_then(|name| name.to_str())
         .filter(|name| !name.trim().is_empty())
-        .unwrap_or("Modpack")
+        .unwrap_or_default()
         .to_string();
 
     match format {
         PackFormat::Modrinth => read_modrinth_meta(&mut archive, &names, &fallback_name),
         PackFormat::CurseForge => read_curseforge_meta(&mut archive, &names, &fallback_name),
         PackFormat::Lanyou => read_lanyou_meta(&mut archive, &names, &fallback_name),
+        PackFormat::MultiMc => read_multimc_meta(&mut archive, &names, &fallback_name),
+        PackFormat::Mcbbs => read_mcbbs_meta(&mut archive, &names, &fallback_name),
         PackFormat::Auto => Err(i18n_err!("errors.modpack.unsupportedFormat")),
     }
 }
@@ -301,6 +321,37 @@ fn detect_format(
                 return Some(PackFormat::Lanyou);
             }
         }
+    }
+
+    // MCBBS 规范：mcbbs.packmeta
+    if names
+        .iter()
+        .any(|name| name == "mcbbs.packmeta" || name.ends_with("/mcbbs.packmeta"))
+    {
+        return Some(PackFormat::Mcbbs);
+    }
+
+    // HMCL 自有格式：modpack.json 且 manifestType 为 hmcl-modpack
+    for name in names {
+        if !(name == "modpack.json" || name.ends_with("/modpack.json")) {
+            continue;
+        }
+        let Some(content) = read_entry_text(archive, name) else {
+            continue;
+        };
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&content) {
+            if value.get("manifestType").and_then(|v| v.as_str()) == Some("hmcl-modpack") {
+                return Some(PackFormat::Mcbbs);
+            }
+        }
+    }
+
+    // MultiMC / Prism：instance.cfg 与 mmc-pack.json 或 patches
+    if names.iter().any(|name| {
+        name.ends_with("instance.cfg")
+            && (name == "instance.cfg" || !name.trim_end_matches("instance.cfg").trim_end_matches('/').contains('/'))
+    }) {
+        return Some(PackFormat::MultiMc);
     }
 
     // 自有格式：<versionId>/manifest.json
@@ -383,7 +434,7 @@ fn read_modrinth_meta(
         game_version,
         loader,
         loader_version,
-        lanyou_source_id: None,
+        extract: ExtractPlan::Overrides,
         downloads,
     })
 }
@@ -440,7 +491,7 @@ fn read_curseforge_meta(
         game_version: manifest.minecraft.version,
         loader,
         loader_version,
-        lanyou_source_id: None,
+        extract: ExtractPlan::Overrides,
         downloads,
     })
 }
@@ -529,7 +580,7 @@ fn read_lanyou_meta(
         game_version,
         loader,
         loader_version,
-        lanyou_source_id: Some(source_id),
+        extract: ExtractPlan::Lanyou(source_id),
         downloads: Vec::new(),
     })
 }
@@ -553,6 +604,250 @@ fn normalize_game_version(value: &str) -> String {
         return base.to_string();
     }
     value.to_string()
+}
+
+/// MCBBS / HMCL 整合包清单（两者结构一致：addons + files）
+#[derive(Deserialize)]
+struct McbbsManifest {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, alias = "gameVersion")]
+    game_version: Option<String>,
+    #[serde(default)]
+    addons: Vec<McbbsAddon>,
+    #[serde(default)]
+    files: Vec<McbbsFile>,
+}
+
+#[derive(Deserialize)]
+struct McbbsAddon {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct McbbsFile {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    downloads: Vec<String>,
+}
+
+/// MultiMC / Prism 的 mmc-pack.json
+#[derive(Deserialize)]
+struct MmcPack {
+    #[serde(default)]
+    components: Vec<MmcComponent>,
+}
+
+#[derive(Deserialize)]
+struct MmcComponent {
+    #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    version: String,
+}
+
+/// 把 MCBBS / MultiMC 的组件 ID 映射为加载器类型
+fn component_loader(uid: &str) -> Option<LoaderType> {
+    match uid.to_lowercase().as_str() {
+        "net.minecraftforge" | "forge" | "forge-loader" => Some(LoaderType::Forge),
+        "net.neoforged" | "neoforge" | "neoforge-loader" => Some(LoaderType::NeoForge),
+        "net.fabricmc.fabric-loader" | "fabric" | "fabric-loader" => Some(LoaderType::Fabric),
+        "org.quiltmc.quilt-loader" | "quilt" | "quilt-loader" => Some(LoaderType::Quilt),
+        _ => None,
+    }
+}
+
+/// 旧版 Forge 组件版本可能带 "1.12.2-" 前缀，统一成安装器使用的纯版本号
+fn strip_game_prefix(game_version: &str, loader_version: String) -> String {
+    loader_version
+        .strip_prefix(&format!("{}-", game_version))
+        .unwrap_or(&loader_version)
+        .to_string()
+}
+
+/// 读取 MCBBS 规范 / HMCL 自有格式整合包
+fn read_mcbbs_meta(
+    archive: &mut ZipArchive<std::fs::File>,
+    names: &[String],
+    fallback_name: &str,
+) -> Result<PackMeta, I18nError> {
+    let manifest_entry = names
+        .iter()
+        .find(|name| name.as_str() == "mcbbs.packmeta" || name.ends_with("/mcbbs.packmeta"))
+        .or_else(|| {
+            names
+                .iter()
+                .find(|name| name.as_str() == "modpack.json" || name.ends_with("/modpack.json"))
+        })
+        .cloned()
+        .ok_or_else(|| i18n_err!("errors.modpack.unsupportedFormat"))?;
+
+    let content = read_entry_text(archive, &manifest_entry)
+        .ok_or_else(|| i18n_err!("errors.modpack.readManifestFailed", manifest_entry.clone()))?;
+    let manifest: McbbsManifest = serde_json::from_str(&content)
+        .map_err(|e| i18n_err!("errors.modpack.parseManifestFailed", e))?;
+
+    let strip_prefix = manifest_entry
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix.to_string())
+        .unwrap_or_default();
+
+    let mut game_version = None;
+    let mut loader = None;
+    let mut loader_version = None;
+    for addon in &manifest.addons {
+        let id = addon.id.to_lowercase();
+        if id == "net.minecraft" {
+            game_version = Some(addon.version.clone());
+            continue;
+        }
+        if let Some(kind) = component_loader(&id) {
+            if !addon.version.trim().is_empty() {
+                loader = Some(kind);
+                loader_version = Some(addon.version.clone());
+            }
+        }
+    }
+
+    let game_version = game_version
+        .or(manifest.game_version)
+        .map(|value| normalize_game_version(&value))
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| i18n_err!("errors.modpack.gameVersionMissing", "addons.net.minecraft"))?;
+
+    let loader_version = loader_version.map(|version| strip_game_prefix(&game_version, version));
+
+    // 只有声明了下载地址的文件才需要联网下载，其余文件都在压缩包里
+    let downloads = manifest
+        .files
+        .into_iter()
+        .filter(|file| !file.downloads.is_empty() && !file.path.trim().is_empty())
+        .map(|file| {
+            let rel_path = file
+                .path
+                .replace('\\', "/")
+                .trim_start_matches(".minecraft/")
+                .trim_start_matches('/')
+                .to_string();
+            PendingDownload::Url {
+                urls: file.downloads,
+                rel_path,
+            }
+        })
+        .collect();
+
+    Ok(PackMeta {
+        name: manifest
+            .name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| fallback_name.to_string()),
+        game_version,
+        loader,
+        loader_version,
+        extract: ExtractPlan::Root { strip_prefix },
+        downloads,
+    })
+}
+
+/// 读取 MultiMC / Prism 导出的实例压缩包
+fn read_multimc_meta(
+    archive: &mut ZipArchive<std::fs::File>,
+    names: &[String],
+    fallback_name: &str,
+) -> Result<PackMeta, I18nError> {
+    let cfg_entry = names
+        .iter()
+        .find(|name| {
+            name.strip_suffix("instance.cfg")
+                .map(|prefix| !prefix.trim_end_matches('/').contains('/'))
+                .unwrap_or(false)
+        })
+        .cloned()
+        .ok_or_else(|| i18n_err!("errors.modpack.unsupportedFormat"))?;
+    let strip_prefix = cfg_entry
+        .strip_suffix("instance.cfg")
+        .unwrap_or("")
+        .trim_end_matches('/')
+        .to_string();
+
+    let name = read_entry_text(archive, &cfg_entry)
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                line.trim()
+                    .strip_prefix("name=")
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+            })
+        })
+        .unwrap_or_else(|| fallback_name.to_string());
+
+    let entry_in_instance = |child: &str| {
+        if strip_prefix.is_empty() {
+            child.to_string()
+        } else {
+            format!("{}/{}", strip_prefix, child)
+        }
+    };
+
+    let mut components = Vec::new();
+    if let Some(content) = read_entry_text(archive, &entry_in_instance("mmc-pack.json")) {
+        if let Ok(pack) = serde_json::from_str::<MmcPack>(&content) {
+            components = pack.components;
+        }
+    }
+    // 旧版 MultiMC 没有 mmc-pack.json，加载器信息放在 patches/*.json
+    if components.is_empty() {
+        let patch_prefix = entry_in_instance("patches/");
+        for entry in names {
+            let Some(rest) = entry.strip_prefix(&patch_prefix) else {
+                continue;
+            };
+            if !rest.ends_with(".json") || rest.contains('/') {
+                continue;
+            }
+            if let Some(content) = read_entry_text(archive, entry) {
+                if let Ok(component) = serde_json::from_str::<MmcComponent>(&content) {
+                    components.push(component);
+                }
+            }
+        }
+    }
+
+    let mut game_version = None;
+    let mut loader = None;
+    let mut loader_version = None;
+    for component in &components {
+        let uid = component.uid.to_lowercase();
+        if uid == "net.minecraft" {
+            game_version = Some(component.version.clone());
+            continue;
+        }
+        if let Some(kind) = component_loader(&uid) {
+            if !component.version.trim().is_empty() {
+                loader = Some(kind);
+                loader_version = Some(component.version.clone());
+            }
+        }
+    }
+
+    let game_version = game_version
+        .map(|value| normalize_game_version(&value))
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| i18n_err!("errors.modpack.gameVersionMissing", "net.minecraft"))?;
+    let loader_version = loader_version.map(|version| strip_game_prefix(&game_version, version));
+
+    Ok(PackMeta {
+        name,
+        game_version,
+        loader,
+        loader_version,
+        extract: ExtractPlan::MultiMc { strip_prefix },
+        downloads: Vec::new(),
+    })
 }
 
 /// 确保原版版本已安装，缺失时自动下载
@@ -663,11 +958,43 @@ fn find_installed_loader_dir(
             continue;
         }
         let main_class = json.get("mainClass").and_then(|v| v.as_str()).unwrap_or("");
+        let id = json.get("id").and_then(|v| v.as_str()).unwrap_or(name);
+        // 新版 Forge/NeoForge 的 mainClass 是 BootstrapLauncher，不能只看类名，
+        // 还要结合依赖库与版本 ID 判断
+        let libraries = json
+            .get("libraries")
+            .and_then(|v| v.as_array())
+            .map(|libraries| {
+                libraries.iter().filter_map(|library| {
+                    library.get("name").and_then(|v| v.as_str())
+                })
+            });
+        let (mut has_forge_lib, mut has_neoforge_lib) = (false, false);
+        if let Some(libraries) = libraries {
+            for library in libraries {
+                if library.starts_with("net.neoforged:") || library.contains(":neoforge:") {
+                    has_neoforge_lib = true;
+                } else if library.starts_with("net.minecraftforge:")
+                    || library.contains(":forge:")
+                    || library.contains(":launchwrapper:")
+                {
+                    has_forge_lib = true;
+                }
+            }
+        }
         let matched = match loader {
-            LoaderType::Fabric => main_class.contains("fabricmc"),
-            LoaderType::Quilt => main_class.contains("quiltmc"),
-            LoaderType::Forge => main_class.contains("forge") && !main_class.contains("neoforge"),
-            LoaderType::NeoForge => main_class.contains("neoforge") || main_class.contains("neoforged"),
+            LoaderType::Fabric => main_class.contains("fabricmc") || id.contains("fabric"),
+            LoaderType::Quilt => main_class.contains("quiltmc") || id.contains("quilt"),
+            LoaderType::Forge => {
+                (has_forge_lib && !has_neoforge_lib)
+                    || main_class.contains("forge")
+                    || (id.contains("forge") && !id.contains("neoforge"))
+            }
+            LoaderType::NeoForge => {
+                has_neoforge_lib
+                    || main_class.contains("neoforged")
+                    || id.contains("neoforge")
+            }
         };
         if !matched {
             continue;
@@ -694,7 +1021,7 @@ fn derive_loader_version_id(
         LoaderType::Fabric => format!("fabric-loader-{}-{}", loader_version, game_version),
         LoaderType::Quilt => format!("quilt-loader-{}-{}", loader_version, game_version),
         LoaderType::Forge => format!("{}-forge-{}", game_version, loader_version),
-        LoaderType::NeoForge => format!("{}-neoforge-{}", loader_version, game_version),
+        LoaderType::NeoForge => format!("{}-neoforge-{}", game_version, loader_version),
     })
 }
 
@@ -774,12 +1101,12 @@ fn write_instance_version_json(
         .map_err(|e| i18n_err!("errors.version.writeVersionJsonFailed", e))
 }
 
-/// 解压整合包内的 overrides（以及自有格式的版本目录内容）
+/// 解压整合包内的游戏文件（overrides、根目录文件或 MultiMC 的 .minecraft）
 fn extract_overrides(
     archive_path: &Path,
     instance_dir: &Path,
     minecraft_dir: &Path,
-    lanyou_source_id: Option<&str>,
+    plan: &ExtractPlan,
 ) -> Result<(), I18nError> {
     let file = std::fs::File::open(archive_path).map_err(|e| i18n_err!("errors.modpack.openFailed", e))?;
     let mut archive = ZipArchive::new(file).map_err(|e| i18n_err!("errors.modpack.invalidZip", e))?;
@@ -794,16 +1121,37 @@ fn extract_overrides(
             continue;
         }
 
-        let target = if let Some(source_id) = lanyou_source_id {
-            let Some(rest) = name.strip_prefix(&format!("{}/", source_id)) else {
-                continue;
-            };
-            lanyou_entry_target(rest, instance_dir, minecraft_dir)
-        } else {
-            let rest = name
+        let target = match plan {
+            ExtractPlan::Lanyou(source_id) => name
+                .strip_prefix(&format!("{}/", source_id))
+                .and_then(|rest| lanyou_entry_target(rest, instance_dir, minecraft_dir)),
+            ExtractPlan::Overrides => name
                 .strip_prefix("overrides/")
-                .or_else(|| name.strip_prefix("client-overrides/"));
-            rest.and_then(|rest| safe_join(instance_dir, rest))
+                .or_else(|| name.strip_prefix("client-overrides/"))
+                .and_then(|rest| safe_join(instance_dir, rest)),
+            ExtractPlan::Root { strip_prefix } => {
+                let rest = if strip_prefix.is_empty() {
+                    Some(name.as_str())
+                } else {
+                    name.strip_prefix(&format!("{}/", strip_prefix))
+                };
+                rest.and_then(|rest| {
+                    let rest = rest.strip_prefix(".minecraft/").unwrap_or(rest);
+                    if is_pack_metadata(rest) {
+                        return None;
+                    }
+                    safe_join(instance_dir, rest)
+                })
+            }
+            ExtractPlan::MultiMc { strip_prefix } => {
+                let prefix = if strip_prefix.is_empty() {
+                    ".minecraft/".to_string()
+                } else {
+                    format!("{}/.minecraft/", strip_prefix)
+                };
+                name.strip_prefix(&prefix)
+                    .and_then(|rest| safe_join(instance_dir, rest))
+            }
         };
 
         let Some(target) = target else {
@@ -820,6 +1168,20 @@ fn extract_overrides(
     }
 
     Ok(())
+}
+
+/// 判断根目录条目是否为整合包清单/启动器数据，避免写进实例目录
+fn is_pack_metadata(rest: &str) -> bool {
+    matches!(
+        rest,
+        "mcbbs.packmeta"
+            | "modpack.json"
+            | "manifest.json"
+            | "instance.cfg"
+            | "mmc-pack.json"
+            | "icon.png"
+            | "pack.json"
+    ) || rest.starts_with("patches/")
 }
 
 /// 自有格式条目映射：mods/saves 等放实例目录，libraries/assets 放共享目录
@@ -906,13 +1268,19 @@ async fn download_pack_files(
     let current = Arc::new(AtomicU32::new(0));
 
     let stream = futures_util::stream::iter(tasks.into_iter().map(|(urls, dest)| {
-        let client = state.http_client.clone();
         let installed = installed.clone();
         let failed = failed.clone();
         let current = current.clone();
         let app = app.clone();
         async move {
-            if download_to_file(&client, &urls, &dest).await.is_ok() {
+            let ok = if dest.is_file() {
+                true
+            } else {
+                crate::services::mod_platform::download_to_path(state, &app, "modpack", &urls, &dest)
+                    .await
+                    .is_ok()
+            };
+            if ok {
                 installed.fetch_add(1, Ordering::Relaxed);
             } else {
                 failed.fetch_add(1, Ordering::Relaxed);
@@ -968,56 +1336,6 @@ fn curseforge_cdn_url(file_id: u64, file_name: &str) -> String {
         file_id % 1000,
         file_name
     )
-}
-
-/// 下载单个文件，多个候选地址依次尝试（流式写入，避免大文件占满内存）
-async fn download_to_file(
-    client: &reqwest::Client,
-    urls: &[String],
-    dest: &Path,
-) -> Result<(), String> {
-    use tokio::io::AsyncWriteExt;
-
-    if dest.is_file() {
-        return Ok(());
-    }
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-
-    for url in urls {
-        let Ok(mut response) = client.get(url).send().await else {
-            continue;
-        };
-        if !response.status().is_success() {
-            continue;
-        }
-        let Ok(mut file) = tokio::fs::File::create(dest).await else {
-            return Err("create failed".to_string());
-        };
-        let mut completed = true;
-        loop {
-            match response.chunk().await {
-                Ok(Some(chunk)) => {
-                    if file.write_all(&chunk).await.is_err() {
-                        completed = false;
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(_) => {
-                    completed = false;
-                    break;
-                }
-            }
-        }
-        if completed && file.flush().await.is_ok() {
-            return Ok(());
-        }
-        let _ = tokio::fs::remove_file(dest).await;
-    }
-
-    Err("download failed".to_string())
 }
 
 /// 读取启动器设置中的下载源

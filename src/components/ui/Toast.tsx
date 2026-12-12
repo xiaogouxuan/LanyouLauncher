@@ -50,23 +50,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[10000] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-4 right-4 z-[10000] flex flex-col gap-1.5 pointer-events-none">
         {toasts.map((toast) => {
           const Icon = iconMap[toast.type];
           return (
             <div
               key={toast.id}
-              className="relative flex items-center gap-2.5 pl-4 pr-3 py-2.5 rounded-btn bg-surface-highest
-                border border-outline-variant shadow-elevated animate-slide-up pointer-events-auto
-                min-w-[240px] max-w-[380px] overflow-hidden"
+              className="relative flex items-center gap-2 pl-3 pr-2 py-2 rounded-[4px] bg-surface-high
+                shadow-md animate-slide-up pointer-events-auto
+                min-w-[180px] max-w-[300px] overflow-hidden"
             >
-              <Icon size={16} className={iconColorMap[toast.type]} />
-              <span className="text-[13px] text-on-surface flex-1 break-words">{toast.message}</span>
+              <Icon size={14} className={`shrink-0 ${iconColorMap[toast.type]}`} />
+              <span className="text-[12px] leading-snug text-on-surface flex-1 break-words">
+                {toast.message}
+              </span>
               <button
                 onClick={() => dismiss(toast.id)}
-                className="p-1 rounded-btn text-on-surface-subtle hover:bg-surface-hover hover:text-on-surface transition-colors"
+                className="p-0.5 rounded-[3px] text-on-surface-subtle hover:bg-surface-hover hover:text-on-surface transition-colors"
               >
-                <X size={13} />
+                <X size={12} />
               </button>
             </div>
           );

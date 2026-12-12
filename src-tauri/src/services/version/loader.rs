@@ -7,6 +7,17 @@ use crate::models::version::{LoaderType, LoaderVersionInfo};
 use crate::state::app_state::AppState;
 use serde::Deserialize;
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// Forge Maven 元数据地址：包含全部 Minecraft 版本对应的加载器版本，比按版本查询的 index json 可靠得多
+const FORGE_MAVEN_METADATA: &str =
+    "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml";
+/// Forge 推荐版/最新版标记
+const FORGE_PROMOTIONS: &str =
+    "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
+/// 元数据缓存有效期，避免每次打开版本选择器都重新下载大文件
+const FORGE_META_TTL: Duration = Duration::from_secs(1800);
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -234,66 +245,78 @@ async fn install_fabric(
     };
 
     let loader_version = &selected.loader.version;
-    let intermediary_version = &selected.intermediary.version;
 
-    // 下载 Fabric Loader jar
-    let libraries_dir = minecraft_dir.join("libraries");
-    let loader_jar_path = maven_to_path(&selected.loader.maven);
-    let loader_dest = libraries_dir.join(&loader_jar_path);
-
-    if let Some(parent) = loader_dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| i18n_err!("errors.version.createDirFailed", e))?;
-    }
-
-    let loader_url = format!("https://maven.fabricmc.net/{}", loader_jar_path);
-    download_file(&state.http_client, &loader_url, &loader_dest).await?;
-
-    // 下载 intermediary jar
-    let intermediary_jar_path = maven_to_path(&format!(
-        "net.fabricmc:intermediary:{}",
-        intermediary_version
-    ));
-    let intermediary_dest = libraries_dir.join(&intermediary_jar_path);
-    if let Some(parent) = intermediary_dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| i18n_err!("errors.version.createDirFailed", e))?;
-    }
-    let intermediary_url = format!("https://maven.fabricmc.net/{}", intermediary_jar_path);
-    download_file(&state.http_client, &intermediary_url, &intermediary_dest).await?;
-
-    // 创建 Fabric 版本 JSON（继承原版）
-    let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
+    // 直接使用 Fabric 官方生成的 profile json：
+    // 它包含 asm、mixin、loader、intermediary 等完整依赖，
+    // 手写版本 json 只列两个库会导致启动时 NoClassDefFoundError。
     let fabric_version_id = format!("fabric-loader-{}-{}", loader_version, version_id);
-    let fabric_version_dir = versions_dir.join(&fabric_version_id);
-    std::fs::create_dir_all(&fabric_version_dir)
+    let profile_url = format!(
+        "https://meta.fabricmc.net/v2/versions/loader/{}/{}/profile/json",
+        version_id, loader_version
+    );
+    install_from_profile_json(
+        state,
+        &profile_url,
+        &fabric_version_id,
+        version_id,
+        minecraft_dir,
+    )
+    .await?;
+
+    Ok(loader_version.clone())
+}
+
+/// 下载加载器官方 profile json 并写入版本目录
+///
+/// profile json 由加载器官方生成，libraries 是完整的依赖列表，
+/// 启动前会由文件校验流程自动补全缺失的库。
+async fn install_from_profile_json(
+    state: &AppState,
+    profile_url: &str,
+    version_id: &str,
+    base_version_id: &str,
+    minecraft_dir: &Path,
+) -> Result<(), I18nError> {
+    let response = state
+        .http_client
+        .get(profile_url)
+        .send()
+        .await
+        .map_err(|e| i18n_err!("errors.version.downloadFailed", e))?;
+
+    if !response.status().is_success() {
+        return Err(i18n_err!(
+            "errors.version.downloadHttpFailed",
+            response.status().to_string()
+        ));
+    }
+
+    let mut profile: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| i18n_err!("errors.version.parseVersionJsonFailed", e))?;
+
+    let obj = profile
+        .as_object_mut()
+        .ok_or(i18n_err!("errors.version.parseVersionJsonFailed", "profile"))?;
+    obj.insert("id".to_string(), serde_json::Value::String(version_id.to_string()));
+    obj.insert(
+        "inheritsFrom".to_string(),
+        serde_json::Value::String(base_version_id.to_string()),
+    );
+
+    let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
+    let version_dir = versions_dir.join(version_id);
+    std::fs::create_dir_all(&version_dir)
         .map_err(|e| i18n_err!("errors.version.createVersionDirFailed", e))?;
 
-    let fabric_json = serde_json::json!({
-        "id": fabric_version_id,
-        "inheritsFrom": version_id,
-        "type": "release",
-        "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotClient",
-        "arguments": {
-            "game": []
-        },
-        "libraries": [
-            {
-                "name": selected.loader.maven,
-                "url": "https://maven.fabricmc.net/"
-            },
-            {
-                "name": format!("net.fabricmc:intermediary:{}", intermediary_version),
-                "url": "https://maven.fabricmc.net/"
-            }
-        ]
-    });
-
-    let json_path = fabric_version_dir.join(format!("{}.json", fabric_version_id));
-    let json_content = serde_json::to_string_pretty(&fabric_json)
+    let json_path = version_dir.join(format!("{}.json", version_id));
+    let json_content = serde_json::to_string_pretty(&profile)
         .map_err(|e| i18n_err!("errors.version.serializeVersionJsonFailed", e))?;
     std::fs::write(&json_path, json_content)
         .map_err(|e| i18n_err!("errors.version.writeVersionJsonFailed", e))?;
 
-    Ok(loader_version.clone())
+    Ok(())
 }
 
 /// 获取 Quilt 加载器版本列表
@@ -366,62 +389,21 @@ async fn install_quilt(
     };
 
     let loader_version = &selected.loader.version;
-    let intermediary_version = &selected.intermediary.version;
 
-    let libraries_dir = minecraft_dir.join("libraries");
-    let loader_jar_path = maven_to_path(&selected.loader.maven);
-    let loader_dest = libraries_dir.join(&loader_jar_path);
-    if let Some(parent) = loader_dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| i18n_err!("errors.version.createDirFailed", e))?;
-    }
-    let loader_url = format!("https://maven.quiltmc.org/repository/release/{}", loader_jar_path);
-    download_file(&state.http_client, &loader_url, &loader_dest).await?;
-
-    let intermediary_jar_path = maven_to_path(&format!(
-        "org.quiltmc:quilt-intermediary:{}",
-        intermediary_version
-    ));
-    let intermediary_dest = libraries_dir.join(&intermediary_jar_path);
-    if let Some(parent) = intermediary_dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| i18n_err!("errors.version.createDirFailed", e))?;
-    }
-    let intermediary_url = format!(
-        "https://maven.quiltmc.org/repository/release/{}",
-        intermediary_jar_path
-    );
-    download_file(&state.http_client, &intermediary_url, &intermediary_dest).await?;
-
-    let versions_dir = crate::utils::paths::get_versions_dir(minecraft_dir);
+    // 与 Fabric 一致，直接使用 Quilt 官方 profile json，依赖齐全才能启动
     let quilt_version_id = format!("quilt-loader-{}-{}", loader_version, version_id);
-    let quilt_version_dir = versions_dir.join(&quilt_version_id);
-    std::fs::create_dir_all(&quilt_version_dir)
-        .map_err(|e| i18n_err!("errors.version.createVersionDirFailed", e))?;
-
-    let quilt_json = serde_json::json!({
-        "id": quilt_version_id,
-        "inheritsFrom": version_id,
-        "type": "release",
-        "mainClass": "org.quiltmc.loader.impl.launch.knot.KnotClient",
-        "arguments": {
-            "game": []
-        },
-        "libraries": [
-            {
-                "name": selected.loader.maven,
-                "url": "https://maven.quiltmc.org/repository/release/"
-            },
-            {
-                "name": format!("org.quiltmc:quilt-intermediary:{}", intermediary_version),
-                "url": "https://maven.quiltmc.org/repository/release/"
-            }
-        ]
-    });
-
-    let json_path = quilt_version_dir.join(format!("{}.json", quilt_version_id));
-    let json_content = serde_json::to_string_pretty(&quilt_json)
-        .map_err(|e| i18n_err!("errors.version.serializeVersionJsonFailed", e))?;
-    std::fs::write(&json_path, json_content)
-        .map_err(|e| i18n_err!("errors.version.writeVersionJsonFailed", e))?;
+    let profile_url = format!(
+        "https://meta.quiltmc.org/v3/versions/loader/{}/{}/profile/json",
+        version_id, loader_version
+    );
+    install_from_profile_json(
+        state,
+        &profile_url,
+        &quilt_version_id,
+        version_id,
+        minecraft_dir,
+    )
+    .await?;
 
     Ok(loader_version.clone())
 }
@@ -469,8 +451,8 @@ async fn neoforge_loader_versions(
         }
     }
 
-    // 按版本号降序排列，标记最新版
-    versions.sort_by(|a, b| b.version.cmp(&a.version));
+    // 按版本号降序排列，标记最新版（按数字段比较，避免 21.1.10 排在 21.1.9 前面）
+    versions.sort_by(|a, b| compare_loader_versions_desc(&a.version, &b.version));
     if let Some(first) = versions.first_mut() {
         first.is_latest = true;
     }
@@ -482,71 +464,187 @@ async fn neoforge_loader_versions(
     Ok(versions)
 }
 
-/// 获取 Forge 加载器版本列表（推荐版与最新版）
+/// 获取 Forge 加载器版本列表（按 Maven 元数据解析，覆盖包括 1.21.6 在内的全部版本）
 async fn forge_loader_versions(
     state: &AppState,
     version_id: &str,
 ) -> Result<Vec<LoaderVersionInfo>, I18nError> {
-    let forge_manifest_url = format!(
-        "https://files.minecraftforge.net/net/minecraftforge/forge/index_{}.json",
-        version_id
-    );
-    let response = state
-        .http_client
-        .get(&forge_manifest_url)
-        .send()
-        .await
-        .map_err(|e| i18n_err!("errors.version.fetchForgeManifestFailed", e))?;
+    let metadata = fetch_forge_metadata(state).await?;
+    let mut versions = parse_forge_versions(&metadata, version_id);
 
-    if !response.status().is_success() {
+    if versions.is_empty() {
         return Err(i18n_err!("errors.version.forgeNotSupported", version_id));
     }
 
-    let body: serde_json::Value = response
-        .json()
-        .await
-        .map_err(|e| i18n_err!("errors.version.readForgeResponseFailed", e))?;
+    // 推荐版/最新版来自 promotions_slim.json；该请求失败不影响列表展示
+    let (recommended, latest) = fetch_forge_promotions(state, version_id).await;
 
-    let promos = body
-        .get("promos")
-        .and_then(|p| p.as_object())
-        .ok_or(i18n_err!("errors.version.parseForgeManifestFailed"))?;
+    Ok(versions
+        .drain(..)
+        .enumerate()
+        .map(|(idx, version)| LoaderVersionInfo {
+            is_recommended: recommended.as_deref() == Some(version.as_str()),
+            // 无 promotions 数据时，按版本号降序的第一项作为最新版
+            is_latest: latest
+                .as_deref()
+                .map(|l| l == version)
+                .unwrap_or(idx == 0),
+            version,
+        })
+        .collect())
+}
 
-    let recommended_key = format!("{}-recommended", version_id);
-    let latest_key = format!("{}-latest", version_id);
+/// Forge Maven 元数据缓存
+fn forge_metadata_cache() -> &'static Mutex<Option<(Instant, String)>> {
+    static CACHE: OnceLock<Mutex<Option<(Instant, String)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
 
-    let recommended = promos
-        .get(&recommended_key)
-        .and_then(|v| v.as_str())
-        .map(|v| v.to_string());
-    let latest = promos
-        .get(&latest_key)
-        .and_then(|v| v.as_str())
-        .map(|v| v.to_string());
+/// Forge 推荐版缓存
+fn forge_promotions_cache() -> &'static Mutex<Option<(Instant, serde_json::Value)>> {
+    static CACHE: OnceLock<Mutex<Option<(Instant, serde_json::Value)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
 
-    let mut versions = Vec::new();
-    if let Some(v) = recommended {
-        versions.push(LoaderVersionInfo {
-            version: v.clone(),
-            is_recommended: true,
-            is_latest: latest.as_ref() == Some(&v),
-        });
-    }
-    if let Some(v) = latest {
-        if versions.iter().all(|info| info.version != v) {
-            versions.push(LoaderVersionInfo {
-                version: v,
-                is_recommended: false,
-                is_latest: true,
-            });
+/// 下载并缓存 Forge Maven 元数据
+async fn fetch_forge_metadata(state: &AppState) -> Result<String, I18nError> {
+    if let Ok(cache) = forge_metadata_cache().lock() {
+        if let Some((cached_at, text)) = cache.as_ref() {
+            if cached_at.elapsed() < FORGE_META_TTL {
+                return Ok(text.clone());
+            }
         }
     }
 
-    if versions.is_empty() {
-        return Err(i18n_err!("errors.version.noForgeVersion", version_id));
+    let response = state
+        .http_client
+        .get(FORGE_MAVEN_METADATA)
+        .send()
+        .await
+        .map_err(|e| i18n_err!("errors.version.fetchForgeMetaFailed", e))?;
+
+    if !response.status().is_success() {
+        return Err(i18n_err!(
+            "errors.version.fetchForgeMetaFailed",
+            response.status().to_string()
+        ));
     }
 
-    Ok(versions)
+    let text = response
+        .text()
+        .await
+        .map_err(|e| i18n_err!("errors.version.readForgeMetaFailed", e))?;
+
+    if let Ok(mut cache) = forge_metadata_cache().lock() {
+        *cache = Some((Instant::now(), text.clone()));
+    }
+
+    Ok(text)
+}
+
+/// 读取指定 Minecraft 版本的推荐版/最新版 Forge 版本号
+async fn fetch_forge_promotions(
+    state: &AppState,
+    version_id: &str,
+) -> (Option<String>, Option<String>) {
+    if let Ok(cache) = forge_promotions_cache().lock() {
+        if let Some((cached_at, value)) = cache.as_ref() {
+            if cached_at.elapsed() < FORGE_META_TTL {
+                return promotions_for_version(value, version_id);
+            }
+        }
+    }
+
+    let Ok(response) = state.http_client.get(FORGE_PROMOTIONS).send().await else {
+        return (None, None);
+    };
+    if !response.status().is_success() {
+        return (None, None);
+    }
+    let Ok(value) = response.json::<serde_json::Value>().await else {
+        return (None, None);
+    };
+
+    if let Ok(mut cache) = forge_promotions_cache().lock() {
+        *cache = Some((Instant::now(), value.clone()));
+    }
+
+    promotions_for_version(&value, version_id)
+}
+
+/// 从 promotions 结构中取出推荐版/最新版
+fn promotions_for_version(
+    value: &serde_json::Value,
+    version_id: &str,
+) -> (Option<String>, Option<String>) {
+    let promos = match value.get("promos").and_then(|p| p.as_object()) {
+        Some(promos) => promos,
+        None => return (None, None),
+    };
+    let read = |suffix: &str| {
+        promos
+            .get(&format!("{}-{}", version_id, suffix))
+            .and_then(|v| v.as_str())
+            .map(|v| v.to_string())
+    };
+    (read("recommended"), read("latest"))
+}
+
+/// 从 Maven 元数据中解析出指定 MC 版本的加载器版本列表（已按版本号降序）
+fn parse_forge_versions(metadata: &str, version_id: &str) -> Vec<String> {
+    let prefix = format!("{}-", version_id);
+    let mut versions: Vec<String> = Vec::new();
+
+    for line in metadata.lines() {
+        let trimmed = line.trim();
+        let Some(start) = trimmed.find("<version>") else {
+            continue;
+        };
+        let Some(end) = trimmed.find("</version>") else {
+            continue;
+        };
+        if end < start + 9 {
+            continue;
+        }
+        let full = &trimmed[start + 9..end];
+        // 1.21.6-56.0.9 -> 56.0.9
+        let Some(loader) = full.strip_prefix(&prefix) else {
+            continue;
+        };
+        if loader.is_empty() || versions.iter().any(|v| v == loader) {
+            continue;
+        }
+        versions.push(loader.to_string());
+    }
+
+    versions.sort_by(|a, b| compare_loader_versions_desc(a, b));
+    versions
+}
+
+/// 按数字段比较加载器版本号（降序）
+fn compare_loader_versions_desc(a: &str, b: &str) -> std::cmp::Ordering {
+    let segments = |value: &str| -> Vec<i64> {
+        value
+            .split(|c: char| c == '.' || c == '-')
+            .map(|part| part.parse::<i64>().unwrap_or(-1))
+            .collect()
+    };
+    let (left, right) = (segments(a), segments(b));
+    for idx in 0..left.len().max(right.len()) {
+        let x = left.get(idx).copied().unwrap_or(-1);
+        let y = right.get(idx).copied().unwrap_or(-1);
+        match x.cmp(&y) {
+            std::cmp::Ordering::Equal => continue,
+            other => return other.reverse(),
+        }
+    }
+    b.cmp(a)
+}
+
+/// 判断 Maven 元数据中是否存在完整的 Forge 坐标（如 1.21.6-56.0.9）
+fn forge_metadata_contains(metadata: &str, coordinate: &str) -> bool {
+    let target = format!("<version>{}</version>", coordinate);
+    metadata.lines().any(|line| line.trim().contains(&target))
 }
 
 /// 安装 Forge 加载器，返回实际安装的加载器版本号
@@ -557,58 +655,27 @@ async fn install_forge(
     loader_version: Option<&str>,
     minecraft_dir: &Path,
 ) -> Result<String, I18nError> {
-    // 获取 Forge 版本列表
-    let forge_manifest_url = format!(
-        "https://files.minecraftforge.net/net/minecraftforge/forge/index_{}.json",
-        version_id
-    );
-    let response = state
-        .http_client
-        .get(&forge_manifest_url)
-        .send()
-        .await
-        .map_err(|e| i18n_err!("errors.version.fetchForgeManifestFailed", e))?;
-
-    if !response.status().is_success() {
-        return Err(i18n_err!("errors.version.forgeNotSupported", version_id));
-    }
-
-    let body: serde_json::Value = response
-        .json()
-        .await
-        .map_err(|e| i18n_err!("errors.version.readForgeResponseFailed", e))?;
-
-    let promos = body
-        .get("promos")
-        .and_then(|p| p.as_object())
-        .ok_or(i18n_err!("errors.version.parseForgeManifestFailed"))?;
-
-    let recommended_key = format!("{}-recommended", version_id);
-    let latest_key = format!("{}-latest", version_id);
+    // 从 Maven 元数据解析可用的 Forge 版本（index json 在新版本上经常缺失）
+    let metadata = fetch_forge_metadata(state).await?;
 
     let forge_version = if let Some(target) = loader_version {
-        // 校验用户指定的版本是否存在于 promos 中
-        let valid = promos
-            .get(&recommended_key)
-            .and_then(|v| v.as_str())
-            .map(|v| v == target)
-            .unwrap_or(false)
-            || promos
-                .get(&latest_key)
-                .and_then(|v| v.as_str())
-                .map(|v| v == target)
-                .unwrap_or(false);
-        if !valid {
+        // 校验用户指定的版本确实存在于 Maven 元数据中
+        let coordinate = if target.contains(version_id) {
+            target.to_string()
+        } else {
+            format!("{}-{}", version_id, target)
+        };
+        if !forge_metadata_contains(&metadata, &coordinate) {
             return Err(i18n_err!("errors.version.noForgeVersion", version_id));
         }
         target.to_string()
     } else {
-        promos
-            .get(&recommended_key)
-            .or_else(|| promos.get(&latest_key))
-            .and_then(|v| v.as_str())
-            .ok_or(i18n_err!("errors.version.noForgeVersion", version_id))?
-            .to_string()
+        // 未指定版本时优先推荐版，其次最新版
+        let (recommended, latest) = fetch_forge_promotions(state, version_id).await;
+        recommended
+            .or(latest)
+            .or_else(|| parse_forge_versions(&metadata, version_id).into_iter().next())
+            .ok_or(i18n_err!("errors.version.forgeNotSupported", version_id))?
     };
 
     // Forge 版本号可能是 "41.1.0"，需要拼接成完整 installer 坐标
@@ -634,7 +701,7 @@ async fn install_forge(
     download_file(&state.http_client, &installer_url, &installer_path).await?;
 
     // 运行 installer
-    let java_path = resolve_installer_java(state, version_id)?;
+    let java_path = resolve_installer_java(state, version_id).await?;
     run_installer_jar(&installer_path, minecraft_dir, &java_path).await?;
 
     Ok(forge_version)
@@ -686,7 +753,7 @@ async fn install_neoforge(
     }
 
     download_file(&state.http_client, &installer_url, &installer_path).await?;
-    let java_path = resolve_installer_java(state, version_id)?;
+    let java_path = resolve_installer_java(state, version_id).await?;
     run_installer_jar(&installer_path, minecraft_dir, &java_path).await?;
 
     Ok(neo_version)
@@ -758,45 +825,18 @@ fn neoforge_major_prefix(version_id: &str) -> Option<String> {
 }
 
 /// 解析用于运行 Forge/NeoForge installer 的 Java 路径。
-/// 优先使用 settings 中匹配该 MC 版本的 Java，否则自动检测并选择，仍无则报错。
-fn resolve_installer_java(
+/// 缺失时自动下载对应主版本的 Java，避免安装阶段直接报错。
+async fn resolve_installer_java(
     state: &AppState,
     version_id: &str,
 ) -> Result<String, I18nError> {
-    let settings_file = crate::utils::paths::get_settings_file(&state.launcher_dir);
-    let java_paths: Vec<String> = if settings_file.exists() {
-        std::fs::read_to_string(&settings_file)
-            .ok()
-            .and_then(|content| serde_json::from_str::<crate::models::settings::Settings>(&content).ok())
-            .map(|s| s.java_paths)
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-
-    let (selected, _) = crate::services::java::detector::select_java_for_version(
-        version_id,
-        &state.minecraft_dir,
-        &java_paths,
-    );
-
-    if selected != "java" {
-        return Ok(selected);
-    }
-
-    // settings 中无匹配时尝试自动检测
-    let detected = crate::services::java::detector::detect_java_runtimes();
-    let (auto_selected, _) = crate::services::java::detector::select_java_for_version(
-        version_id,
-        &state.minecraft_dir,
-        &detected,
-    );
-
-    if auto_selected != "java" {
-        return Ok(auto_selected);
-    }
-
-    Err(i18n_err!("errors.java.notFound"))
+    crate::services::java::downloader::ensure_java(
+        state,
+        None,
+        Some(version_id),
+        None,
+    )
+    .await
 }
 
 /// 运行 installer jar，安装加载器到指定 minecraft 目录

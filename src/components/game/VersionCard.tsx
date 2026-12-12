@@ -14,6 +14,8 @@ function getInstalledLoaderFromHistory(version: VersionInfo): { loader: LoaderTy
 interface VersionCardProps {
   version: VersionInfo;
   onClick?: () => void;
+  /** 紧凑平铺样式：用于下拉列表，不显示卡片描边 */
+  flat?: boolean;
 }
 
 const TYPE_VARIANT: Record<VersionType, "success" | "warning" | "default" | "danger" | "info"> = {
@@ -28,14 +30,14 @@ const TYPE_VARIANT: Record<VersionType, "success" | "warning" | "default" | "dan
   Unobfuscated: "default",
 };
 
-export function VersionCard({ version, onClick }: VersionCardProps) {
+export function VersionCard({ version, onClick, flat = false }: VersionCardProps) {
   const { t } = useTranslation();
   const installedLoader = version.loader
     ? { loader: version.loader, version: "" }
     : getInstalledLoaderFromHistory(version);
 
-  return (
-    <Card hover onClick={onClick} className="flex items-center justify-between">
+  const content = (
+    <>
       <div className="flex items-center gap-3">
         <VersionIcon version={version} size={22} />
         <div>
@@ -61,6 +63,23 @@ export function VersionCard({ version, onClick }: VersionCardProps) {
           )}
         </div>
       </div>
+    </>
+  );
+
+  if (flat) {
+    return (
+      <div
+        onClick={onClick}
+        className="flex items-center justify-between p-2 rounded-[5px] cursor-pointer hover:bg-surface-hover transition-colors"
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <Card hover onClick={onClick} className="flex items-center justify-between">
+      {content}
     </Card>
   );
 }

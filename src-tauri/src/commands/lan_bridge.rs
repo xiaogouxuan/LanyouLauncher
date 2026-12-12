@@ -11,7 +11,10 @@ pub async fn start_lan_bridge(
     if host.is_empty() || port == 0 {
         return Err(I18nError::new("multiplayer.enterNeedAddress"));
     }
-    let name = motd.unwrap_or_else(|| "Lanyou Room".to_string());
+    // MOTD 由前端传入本地化文本；这里只做品牌名兜底，不写死展示文案
+    let name = motd
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "LANYOU".to_string());
     crate::services::lan_bridge::start(&host, port, &name)
         .await
         .map_err(|detail| I18nError::new("multiplayer.enterNeedAddress").param("detail", detail))

@@ -130,7 +130,7 @@ pub async fn delete_account(
 ///
 /// - 微软账号：从 Mojang sessionserver 读取官方皮肤
 /// - 外置登录：从认证服务器的 sessionserver 读取皮肤站皮肤
-/// - 离线账号：按用户名查询 Mojang 档案，若存在正版档案则使用其皮肤
+/// - 离线账号：没有官方档案，绝不按用户名匹配正版皮肤，避免与正版账号同名时串皮肤
 ///
 /// 任意一步失败都返回 None，由前端回退到内置皮肤，不影响账号列表加载。
 #[tauri::command]
@@ -188,19 +188,9 @@ pub async fn resolve_account_skin(
             }
             _ => None,
         },
-        AccountType::Offline => match lookup_mojang_uuid(&client, &account.username).await {
-            Some(uuid) => {
-                fetch_textures_skin(
-                    &client,
-                    &format!(
-                        "https://sessionserver.mojang.com/session/minecraft/profile/{}",
-                        uuid
-                    ),
-                )
-                .await
-            }
-            None => None,
-        },
+        // 离线账号与正版账号是两个独立身份：即使用户名相同，
+        // 也不能拿 Mojang 档案里的皮肤，否则启动器显示正版皮肤、游戏里却是默认皮肤
+        AccountType::Offline => None,
     };
 
     let Some(skin_url) = skin_url else {
@@ -232,24 +222,6 @@ async fn fetch_textures_skin(client: &reqwest::Client, profile_url: &str) -> Opt
         .as_str()?
         .replace("http://", "https://");
     Some(url)
-}
-
-/// 按用户名查询 Mojang 正版档案 UUID
-async fn lookup_mojang_uuid(client: &reqwest::Client, username: &str) -> Option<String> {
-    let encoded: String = url::form_urlencoded::byte_serialize(username.as_bytes()).collect();
-    let response = client
-        .get(format!(
-            "https://api.mojang.com/users/profiles/minecraft/{}",
-            encoded
-        ))
-        .send()
-        .await
-        .ok()?;
-    if !response.status().is_success() {
-        return None;
-    }
-    let profile: serde_json::Value = response.json().await.ok()?;
-    Some(profile.get("id")?.as_str()?.to_string())
 }
 
 /// 下载皮肤纹理并转换成 data URL

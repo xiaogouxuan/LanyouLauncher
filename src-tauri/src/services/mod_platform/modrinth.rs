@@ -80,6 +80,7 @@ pub async fn search_modrinth(
     query: &str,
     version: Option<&str>,
     loader: Option<&str>,
+    offset: Option<u32>,
 ) -> Result<Vec<ModInfo>, I18nError> {
     // Modrinth 的 facets 是“二维数组”：外层为 AND，内层为 OR
     let mut facets: Vec<Vec<String>> = Vec::new();
@@ -110,9 +111,11 @@ pub async fn search_modrinth(
     };
 
     let encoded_query: String = url::form_urlencoded::byte_serialize(query.as_bytes()).collect();
+    // offset 用于首页推荐分页抽取，避免每次都拿到同一批热门模组
+    let offset = offset.unwrap_or(0);
     let url = format!(
-        "{}/search?query={}&limit=20{}",
-        MODRINTH_API, encoded_query, facets_param
+        "{}/search?query={}&limit=20&offset={}{}",
+        MODRINTH_API, encoded_query, offset, facets_param
     );
 
     let response = state
@@ -180,19 +183,52 @@ fn version_cache() -> &'static Mutex<HashMap<String, (Instant, Vec<ModrinthVersi
 }
 
 /// 读取项目版本列表，命中缓存时直接返回
+///
+/// 实测热门 Mod 的全部版本可达上千条，原先不带过滤的请求会拖慢版本选择器。
+/// 这里把游戏版本和加载器作为服务端查询条件，返回量骤减；缓存 key 同样带上条件，
+/// 不同版本/加载器的结果互不覆盖。
 async fn fetch_project_versions(
     state: &AppState,
     project_id: &str,
+    game_version: Option<&str>,
+    loader: Option<&str>,
 ) -> Result<Vec<ModrinthVersion>, I18nError> {
+    let cache_key = format!(
+        "{}|{}|{}",
+        project_id,
+        game_version.unwrap_or(""),
+        loader.map(|l| l.to_lowercase()).unwrap_or_default()
+    );
+
     if let Ok(cache) = version_cache().lock() {
-        if let Some((cached_at, versions)) = cache.get(project_id) {
+        if let Some((cached_at, versions)) = cache.get(&cache_key) {
             if cached_at.elapsed() < VERSION_CACHE_TTL {
                 return Ok(versions.clone());
             }
         }
     }
 
-    let url = format!("{}/project/{}/version", MODRINTH_API, project_id);
+    let mut url = format!("{}/project/{}/version", MODRINTH_API, project_id);
+    let mut params: Vec<String> = Vec::new();
+    if let Some(version) = game_version {
+        let json = serde_json::to_string(&[version]).unwrap_or_default();
+        params.push(format!(
+            "game_versions={}",
+            url::form_urlencoded::byte_serialize(json.as_bytes()).collect::<String>()
+        ));
+    }
+    if let Some(loader) = loader {
+        let json = serde_json::to_string(&[loader.to_lowercase()]).unwrap_or_default();
+        params.push(format!(
+            "loaders={}",
+            url::form_urlencoded::byte_serialize(json.as_bytes()).collect::<String>()
+        ));
+    }
+    if !params.is_empty() {
+        url.push('?');
+        url.push_str(&params.join("&"));
+    }
+
     let response = state
         .http_client
         .get(&url)
@@ -210,7 +246,7 @@ async fn fetch_project_versions(
         if cache.len() >= 200 {
             cache.retain(|_, (cached_at, _)| cached_at.elapsed() < VERSION_CACHE_TTL);
         }
-        cache.insert(project_id.to_string(), (Instant::now(), versions.clone()));
+        cache.insert(cache_key, (Instant::now(), versions.clone()));
     }
 
     Ok(versions)
@@ -223,7 +259,7 @@ pub async fn get_modrinth_versions(
     version: Option<&str>,
     loader: Option<&str>,
 ) -> Result<Vec<crate::models::mod_info::ModVersionInfo>, I18nError> {
-    let versions = fetch_project_versions(state, project_id).await?;
+    let versions = fetch_project_versions(state, project_id, version, loader).await?;
 
     let loader_str = loader.map(|l| l.to_lowercase());
     let mut result = Vec::new();
@@ -344,7 +380,7 @@ pub async fn get_modrinth_mod(
         .map_err(|e| i18n_err!("errors.mod.parseProjectDetailsFailed", e))?;
 
     // 版本信息走缓存，详情页与搜索结果保持一致，也避免重复请求
-    let versions = fetch_project_versions(state, mod_id)
+    let versions = fetch_project_versions(state, mod_id, None, None)
         .await
         .unwrap_or_default();
     let latest = versions.first();
@@ -426,24 +462,10 @@ pub async fn download_modrinth_mod(
         .ok_or(i18n_err!("errors.mod.noDownloadableFile"))?;
 
     let dest = output_dir.join(&file.filename);
-    let bytes = state
-        .http_client
-        .get(&file.url)
-        .send()
+    let urls = vec![file.url.clone()];
+    crate::services::mod_platform::download_to_path(state, app_handle, progress_id, &urls, &dest)
         .await
-        .map_err(|e| i18n_err!("errors.mod.downloadModFileFailed", e))?
-        .bytes()
-        .await
-        .map_err(|e| i18n_err!("errors.mod.readModFileFailed", e))?;
-
-    emit_progress(app_handle, 2, 3, "mod.writingFile");
-
-    std::fs::write(&dest, &bytes)
-        .map_err(|e| {
-            I18nError::new("errors.mod.writeModFileFailed")
-                .param("path", dest.display().to_string())
-                .param("detail", e.to_string())
-        })?;
+        .map_err(|e| i18n_err!("errors.mod.downloadModFileFailed", e))?;
 
     emit_progress(app_handle, 3, 3, "mod.downloadComplete");
 

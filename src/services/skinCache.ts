@@ -24,22 +24,14 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 
 const FALLBACK_STEVE = "/img/Steve.png";
-const FALLBACK_ALEX = "/img/Alex.png";
 
-/** UUID 最低有效位为奇数 → Alex（slim），与 HMCL 默认皮肤规则一致 */
-export function isSlimUuid(uuid: string): boolean {
-  try {
-    const hex = uuid.replace(/-/g, "").toLowerCase();
-    if (hex.length !== 32) return false;
-    const lsb = BigInt(`0x${hex.slice(16, 32)}`);
-    return (lsb & BigInt(1)) === BigInt(1);
-  } catch {
-    return false;
-  }
-}
-
-export function getDefaultSkinUrl(accountPick: Pick<Account, "id">): string {
-  return isSlimUuid(accountPick.id) ? FALLBACK_ALEX : FALLBACK_STEVE;
+/**
+ * 离线账号的默认皮肤。
+ * 原版客户端在离线、无皮肤时一律使用 Steve（classic）模型，
+ * 因此不能用 UUID 去猜 Alex，否则启动器里是 Alex、游戏里是 Steve，两边对不上。
+ */
+export function getDefaultSkinUrl(): string {
+  return FALLBACK_STEVE;
 }
 
 export function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
@@ -212,7 +204,7 @@ export async function loadSkinForAccount(
   // 离线账号没有正版档案时使用内置皮肤，保证一定有头像
   if (isOffline) {
     try {
-      const img = await loadImage(getDefaultSkinUrl(account), signal);
+      const img = await loadImage(getDefaultSkinUrl(), signal);
       cacheSkin(account.id, img);
       return img;
     } catch {

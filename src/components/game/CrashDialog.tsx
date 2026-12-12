@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Copy, Check, FolderOpen } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, Copy, Check, FolderOpen, FileText } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useTranslation } from "@/i18n";
@@ -10,9 +10,9 @@ import { settingsService } from "@/services/settingsService";
 /**
  * 游戏崩溃弹窗。
  *
- * 以前进程一退出就只剩一个空窗口，用户得自己去翻 latest.log 才知道原因。
- * 现在后端会把 crash-report / latest.log 里的关键内容一起带上来，
- * 这里直接给出分类原因、退出代码和可复制的详情。
+ * 参考 HMCL 的崩溃分析思路：把日志里能识别的原因翻译成
+ * “中文标题 + 原因说明 + 可执行建议”，并支持打开崩溃报告目录、复制日志，
+ * 让不懂英文的小白也能按步骤自己处理。
  */
 export function CrashDialog() {
   const { t } = useTranslation();
@@ -23,10 +23,11 @@ export function CrashDialog() {
 
   if (!crash) return null;
 
-  const category =
-    analyzeCrash([crash.summary, crash.details, crash.log_tail.join("\n")].join("\n")) ?? "generic";
+  const analysis = analyzeCrash(
+    [crash.summary, crash.details, crash.log_tail.join("\n")].join("\n"),
+  ) ?? { categories: ["generic" as const], keywords: [] };
 
-  const reportText = () => {
+  const fullLog = () => {
     const parts: string[] = [];
     parts.push(t("crash.export.version", { version: crash.version_id || "-" }));
     if (crash.exit_code !== null) {
@@ -49,7 +50,7 @@ export function CrashDialog() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(reportText());
+      await navigator.clipboard.writeText(fullLog());
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -61,6 +62,13 @@ export function CrashDialog() {
     settingsService.openGameDir(crash.game_dir || undefined).catch(() => {});
   };
 
+  const handleOpenReportDir = () => {
+    if (!crash.report_path) return;
+    const separator = crash.report_path.includes("\\") ? "\\" : "/";
+    const dir = crash.report_path.slice(0, crash.report_path.lastIndexOf(separator));
+    settingsService.openPath(dir || crash.game_dir).catch(() => {});
+  };
+
   const handleClose = () => {
     setShowDetails(false);
     setCopied(false);
@@ -69,75 +77,125 @@ export function CrashDialog() {
 
   const hasDetails = Boolean(crash.details) || crash.log_tail.length > 0;
 
+  const adviceFor = (category: string): string[] => {
+    const value = t(`crash.${category}.advice`, {
+      returnObjects: true,
+    } as { returnObjects: true });
+    return Array.isArray(value) ? (value as string[]) : [String(value)];
+  };
+
   return (
     <Modal open onClose={handleClose} title={String(t("crash.dialogTitle"))}>
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-danger-container text-danger">
-          <AlertTriangle size={16} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-semibold text-on-surface">
-            {String(t(`crash.${category}.title`))}
-          </p>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-on-surface-variant">
-            {String(t(`crash.${category}.advice`))}
-          </p>
-        </div>
-      </div>
+      <div className="space-y-2.5">
+        {analysis.categories.map((category, index) => (
+          <div
+            key={category}
+            className="rounded-[8px] border border-outline-variant bg-surface-container/60 px-3 py-2.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <span
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                  index === 0
+                    ? "bg-danger-container text-danger"
+                    : "bg-warning/15 text-warning"
+                }`}
+              >
+                <AlertTriangle size={13} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-on-surface">
+                  {String(t(`crash.${category}.title`))}
+                </p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-on-surface-variant">
+                  {String(t(`crash.${category}.cause`))}
+                </p>
+                <ol className="mt-1.5 space-y-1">
+                  {adviceFor(category).map((advice, adviceIndex) => (
+                    <li
+                      key={adviceIndex}
+                      className="flex gap-1.5 text-[11px] leading-relaxed text-on-surface-variant"
+                    >
+                      <span className="mt-[1px] flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[9px] font-semibold text-primary">
+                        {adviceIndex + 1}
+                      </span>
+                      <span>{advice}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </div>
+        ))}
 
-      <div className="mt-3 rounded-[8px] border border-outline-variant bg-surface-container/60 px-3 py-2.5 space-y-1">
-        <div className="flex items-center justify-between gap-3 text-[10.5px] text-on-surface-subtle">
-          <span className="truncate">{t("crash.export.version", { version: crash.version_id || "-" })}</span>
-          {crash.exit_code !== null && (
-            <span className="shrink-0 tabular-nums">
-              {t("crash.exitCodeShort", { code: String(crash.exit_code) })}
-            </span>
-          )}
-        </div>
-        <p className="break-words font-mono text-[11.5px] leading-relaxed text-on-surface">
-          {crash.summary || String(t("crash.unknownReason"))}
-        </p>
-        {crash.report_path && (
-          <p className="truncate text-[10.5px] text-on-surface-subtle" title={crash.report_path}>
-            {t("crash.reportPath", { path: crash.report_path })}
+        {analysis.keywords.length > 0 && (
+          <p className="px-1 text-[10.5px] text-on-surface-subtle">
+            {t("crash.relatedComponents", { list: analysis.keywords.join("、") })}
           </p>
         )}
-      </div>
 
-      {hasDetails && (
-        <div className="mt-2">
-          <button
-            type="button"
-            onClick={() => setShowDetails((value) => !value)}
-            className="flex items-center gap-1 rounded-btn px-1 py-1 text-[11px] text-on-surface-variant hover:text-on-surface transition-colors"
-          >
-            {showDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-            {showDetails ? t("crash.hideDetails") : t("crash.showDetails")}
-          </button>
-          {showDetails && (
-            <pre className="mt-1 max-h-[220px] overflow-auto rounded-[6px] bg-surface-low px-2.5 py-2 text-[10.5px] leading-[1.5] text-on-surface-variant whitespace-pre-wrap break-all">
-              {crash.details || crash.log_tail.join("\n")}
-            </pre>
+        <div className="rounded-[8px] border border-outline-variant bg-surface-container/60 px-3 py-2.5 space-y-1">
+          <div className="flex items-center justify-between gap-3 text-[10.5px] text-on-surface-subtle">
+            <span className="truncate">
+              {t("crash.export.version", { version: crash.version_id || "-" })}
+            </span>
+            {crash.exit_code !== null && (
+              <span className="shrink-0 tabular-nums">
+                {t("crash.exitCodeShort", { code: String(crash.exit_code) })}
+              </span>
+            )}
+          </div>
+          <p className="text-[10px] text-on-surface-subtle">{t("crash.rawReason")}</p>
+          <p className="break-words font-mono text-[11.5px] leading-relaxed text-on-surface">
+            {crash.summary || String(t("crash.unknownReason"))}
+          </p>
+          {crash.report_path && (
+            <p className="truncate text-[10.5px] text-on-surface-subtle" title={crash.report_path}>
+              {t("crash.reportPath", { path: crash.report_path })}
+            </p>
           )}
         </div>
-      )}
 
-      <p className="mt-3 text-[10.5px] leading-relaxed text-on-surface-subtle">
-        {t("crash.footerHint")}
-      </p>
+        {hasDetails && (
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowDetails((value) => !value)}
+              className="flex items-center gap-1 rounded-btn px-1 py-1 text-[11px] text-on-surface-variant hover:text-on-surface transition-colors"
+            >
+              {showDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              {showDetails ? t("crash.hideDetails") : t("crash.showDetails")}
+            </button>
+            {showDetails && (
+              <pre className="mt-1 max-h-[220px] overflow-auto rounded-[6px] bg-surface-low px-2.5 py-2 text-[10.5px] leading-[1.5] text-on-surface-variant whitespace-pre-wrap break-all">
+                {crash.details || crash.log_tail.join("\n")}
+              </pre>
+            )}
+          </div>
+        )}
 
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <Button variant="text" size="sm" onClick={handleOpenGameDir}>
-          <FolderOpen size={13} />
-          {t("crash.openGameDir")}
-        </Button>
-        <Button variant="text" size="sm" onClick={handleCopy}>
-          {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
-          {copied ? t("crash.copied") : t("crash.copyDetails")}
-        </Button>
-        <Button size="sm" onClick={handleClose}>
-          {t("common.close")}
-        </Button>
+        <p className="text-[10.5px] leading-relaxed text-on-surface-subtle">
+          {t("crash.footerHint")}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="text" size="sm" onClick={handleOpenGameDir}>
+            <FolderOpen size={13} />
+            {t("crash.openGameDir")}
+          </Button>
+          {crash.report_path && (
+            <Button variant="text" size="sm" onClick={handleOpenReportDir}>
+              <FileText size={13} />
+              {t("crash.openReportDir")}
+            </Button>
+          )}
+          <Button variant="text" size="sm" onClick={handleCopy}>
+            {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+            {copied ? t("crash.copied") : t("crash.copyLog")}
+          </Button>
+          <Button size="sm" onClick={handleClose}>
+            {t("common.close")}
+          </Button>
+        </div>
       </div>
     </Modal>
   );

@@ -6,6 +6,10 @@ import { useTaskStore } from "@/stores/taskStore";
 import { ignoreTaskEvents, resumeTaskEvents } from "@/services/taskService";
 import { t } from "@/i18n";
 
+/** 加载器版本列表缓存：同一版本/加载器重复打开弹窗时秒开 */
+const LOADER_VERSION_CACHE_TTL = 5 * 60 * 1000;
+const loaderVersionCache = new Map<string, { at: number; versions: LoaderVersionInfo[] }>();
+
 export const versionService = {
   async getManifest(downloadSource: DownloadSource): Promise<VersionInfo[]> {
     return invoke<VersionInfo[]>("get_manifest", { downloadSource });
@@ -58,7 +62,18 @@ export const versionService = {
   },
 
   async getLoaderVersions(versionId: string, loader: LoaderType): Promise<LoaderVersionInfo[]> {
-    return invoke<LoaderVersionInfo[]>("get_loader_versions", { versionId, loader });
+    const cacheKey = `${versionId}|${loader}`;
+    const cached = loaderVersionCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < LOADER_VERSION_CACHE_TTL) {
+      return cached.versions;
+    }
+
+    const versions = await invoke<LoaderVersionInfo[]>("get_loader_versions", {
+      versionId,
+      loader,
+    });
+    loaderVersionCache.set(cacheKey, { at: Date.now(), versions });
+    return versions;
   },
 
   async installLoader(versionId: string, loader: LoaderType, loaderVersion?: string): Promise<void> {

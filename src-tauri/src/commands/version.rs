@@ -39,37 +39,38 @@ fn normalize_version_id(id: &str) -> String {
 /// 根据 version.json 内容判断 Mod 加载器类型
 fn detect_loader_from_json(json: &serde_json::Value) -> Option<LoaderType> {
     let main_class = json.get("mainClass").and_then(|v| v.as_str()).unwrap_or("");
-    let libraries = json.get("libraries").and_then(|v| v.as_array());
+    let has_library = |prefix: &str| {
+        json.get("libraries")
+            .and_then(|v| v.as_array())
+            .map(|libraries| {
+                libraries.iter().any(|library| {
+                    library
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .map(|name| name.starts_with(prefix))
+                        .unwrap_or(false)
+                })
+            })
+            .unwrap_or(false)
+    };
 
-    if main_class.contains("fabricmc") {
+    if main_class.contains("fabricmc") || has_library("net.fabricmc:") {
         return Some(LoaderType::Fabric);
     }
-    if main_class.contains("quiltmc") {
+    if main_class.contains("quiltmc") || has_library("org.quiltmc:") {
         return Some(LoaderType::Quilt);
     }
-    if main_class.contains("forge") || main_class.contains("modlauncher") {
-        return Some(LoaderType::Forge);
-    }
-    if main_class.contains("neoforge") || main_class.contains("neoforged") {
+    // NeoForge 必须先于 Forge 判断，避免 "forge" 前缀误判
+    if main_class.contains("neoforge") || has_library("net.neoforged") {
         return Some(LoaderType::NeoForge);
     }
-
-    if let Some(libs) = libraries {
-        for lib in libs {
-            let name = lib.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            if name.starts_with("net.fabricmc:fabric-loader") {
-                return Some(LoaderType::Fabric);
-            }
-            if name.starts_with("org.quiltmc:quilt-loader") {
-                return Some(LoaderType::Quilt);
-            }
-            if name.starts_with("net.minecraftforge:forge") || name.starts_with("net.minecraftforge:fmlloader") {
-                return Some(LoaderType::Forge);
-            }
-            if name.starts_with("net.neoforged.forge") || name.starts_with("net.neoforged:fmlloader") {
-                return Some(LoaderType::NeoForge);
-            }
-        }
+    // 新版 Forge 的 mainClass 是 BootstrapLauncher / ModLauncher，需要结合依赖库判断
+    if main_class.contains("forge")
+        || main_class.contains("modlauncher")
+        || has_library("net.minecraftforge:")
+        || has_library("net.minecraft:launchwrapper")
+    {
+        return Some(LoaderType::Forge);
     }
 
     None
@@ -284,15 +285,14 @@ pub async fn get_installed_versions(
                         });
 
                     // 读取启动器元数据（版本隔离、自定义游戏目录）
-                    let meta = crate::services::version::meta::read_version_meta(&state.minecraft_dir, &dir_name);
+                    let meta = crate::services::version::meta::effective_meta(&state.minecraft_dir, &dir_name);
                     let loader_history = meta.loader_history.clone();
 
-                    // 游戏目录：隔离版本使用实例目录（兼容 HMCL/PCL 布局），
+                    // 游戏目录：隔离版本使用本体实例目录（兼容 HMCL/PCL 布局），
                     // 共享目录的版本返回 None，由启动参数使用默认 .minecraft
                     let resolved_dir = crate::services::version::meta::resolve_version_game_dir(
                         &state.minecraft_dir,
                         &dir_name,
-                        &meta,
                     );
                     let game_dir = if resolved_dir == state.minecraft_dir {
                         None
@@ -550,6 +550,9 @@ pub async fn clear_version_java(
 }
 
 /// 切换版本隔离状态
+///
+/// 未单独设置过的版本沿用全局默认；这里切换后写入单独设置，
+/// 之后就不再受全局开关影响。
 #[tauri::command]
 pub async fn toggle_version_isolation(
     state: State<'_, AppState>,
@@ -561,17 +564,23 @@ pub async fn toggle_version_isolation(
         return Err(i18n_err!("errors.version.notFound", version_id));
     }
 
-    let mut meta = crate::services::version::meta::read_version_meta(&state.minecraft_dir, &version_id);
-    meta.is_isolated = !meta.is_isolated;
+    // 隔离状态记录在本体版本上，加载器子版本跟着本体走
+    let base_id = crate::services::version::meta::base_version_id(&state.minecraft_dir, &version_id);
+    let mut meta = crate::services::version::meta::read_version_meta(&state.minecraft_dir, &base_id);
+    let current = crate::services::version::meta::effective_is_isolated(&state.minecraft_dir, &base_id);
+
+    meta.is_isolated = !current;
+    meta.isolation_override = true;
 
     // 启用隔离时确保隔离目录存在
     if meta.is_isolated && meta.game_dir.is_empty() {
-        let isolation_dir = crate::utils::paths::get_version_isolation_dir(&state.minecraft_dir, &version_id);
+        let isolation_dir =
+            crate::utils::paths::get_version_isolation_dir(&state.minecraft_dir, &base_id);
         std::fs::create_dir_all(&isolation_dir)
             .map_err(|e| i18n_err!("errors.launch.startProcessFailed", e))?;
     }
 
-    crate::services::version::meta::save_version_meta(&state.minecraft_dir, &version_id, &meta)
+    crate::services::version::meta::save_version_meta(&state.minecraft_dir, &base_id, &meta)
         .map_err(|e| i18n_err!("errors.settings.writeFileFailed", e))?;
 
     Ok(())
@@ -614,8 +623,9 @@ pub async fn select_version_game_dir(
 
         let mut meta = crate::services::version::meta::read_version_meta(&state.minecraft_dir, &version_id);
         meta.game_dir = path.clone();
-        // 设置自定义目录时自动启用隔离
+        // 设置自定义目录时自动启用隔离，且视为用户单独指定
         meta.is_isolated = true;
+        meta.isolation_override = true;
         crate::services::version::meta::save_version_meta(&state.minecraft_dir, &version_id, &meta)
             .map_err(|e| i18n_err!("errors.settings.writeFileFailed", e))?;
     }
@@ -680,7 +690,7 @@ pub async fn export_version_pack(
     version_id: String,
     options: Vec<serde_json::Value>,
 ) -> Result<Option<String>, I18nError> {
-    use crate::services::version::meta::{read_version_meta, resolve_version_game_dir};
+    use crate::services::version::meta::resolve_version_game_dir;
 
     let versions_dir = crate::utils::paths::get_versions_dir(&state.minecraft_dir);
     let version_dir = versions_dir.join(&version_id);
@@ -715,8 +725,8 @@ pub async fn export_version_pack(
         return Ok(None);
     };
 
-    let meta = read_version_meta(&state.minecraft_dir, &version_id);
-    let game_dir = resolve_version_game_dir(&state.minecraft_dir, &version_id, &meta);
+    let meta = crate::services::version::meta::effective_meta(&state.minecraft_dir, &version_id);
+    let game_dir = resolve_version_game_dir(&state.minecraft_dir, &version_id);
 
     // 解析继承链，得到真正的原版版本号与加载器版本，
     // 这样导出的整合包在其它机器上导入时能自动补齐正确的基础版本

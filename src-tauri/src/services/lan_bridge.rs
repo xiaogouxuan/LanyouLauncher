@@ -1,7 +1,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 use std::time::Duration;
-use tokio::io::copy_bidirectional;
+use tokio::io::copy_bidirectional_with_sizes;
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
 /// Minecraft 局域网世界广播使用的组播地址与端口
@@ -50,8 +50,18 @@ pub async fn start(host: &str, port: u16, motd: &str) -> Result<u16, String> {
                 let Ok(mut server) = TcpStream::connect(&target).await else {
                     return;
                 };
+                // Minecraft 的区块包很小，Nagle 算法会额外攒 40ms，
+                // 联机时表现为地形一块块蹦出来，这里必须关掉。
+                let _ = server.set_nodelay(true);
+                let _ = client.set_nodelay(true);
                 let mut client = client;
-                let _ = copy_bidirectional(&mut client, &mut server).await;
+                let _ = copy_bidirectional_with_sizes(
+                    &mut client,
+                    &mut server,
+                    64 * 1024,
+                    64 * 1024,
+                )
+                .await;
             });
         }
     });

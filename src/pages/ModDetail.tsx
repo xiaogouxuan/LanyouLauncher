@@ -274,7 +274,7 @@ export default function ModDetail() {
                         onClick={() => setSelectedVersionId(version.version_id)}
                         className={`w-full text-left rounded-card border p-3 transition-colors ${
                           selectedVersionId === version.version_id
-                            ? "border-primary bg-primary/8"
+                            ? "border-transparent bg-primary/12"
                             : "border-outline-variant bg-surface-container hover:bg-surface-container-high"
                         }`}
                       >

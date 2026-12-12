@@ -36,20 +36,21 @@ const baseStyles =
   "inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap shrink-0 select-none rounded-btn transition-colors duration-150 disabled:opacity-60 disabled:pointer-events-none active:brightness-95";
 
 const variantStyles: Record<string, string> = {
+  // 取消“淡底 + 深色描边”的组合，改用更接近系统原生的实底/纯色样式
   filled:
-    "bg-primary text-white border border-primary hover:brightness-110",
+    "bg-primary text-white hover:brightness-110",
   tonal:
-    "bg-primary/8 text-primary border border-primary/25 hover:bg-primary/14",
+    "bg-primary/10 text-primary hover:bg-primary/16",
   elevated:
-    "bg-surface-high text-on-surface border border-outline-variant hover:bg-surface-hover",
+    "bg-surface-high text-on-surface hover:bg-surface-hover",
   outlined:
-    "bg-transparent text-on-surface border border-outline hover:bg-surface-hover hover:border-primary/50",
+    "bg-transparent text-on-surface border border-outline hover:bg-surface-hover",
   text:
-    "bg-surface-high text-on-surface-variant border border-outline-variant hover:bg-surface-hover hover:text-on-surface",
+    "bg-surface-container text-on-surface hover:bg-surface-hover",
   quiet:
-    "bg-transparent text-on-surface-variant border border-transparent hover:bg-surface-hover hover:text-on-surface",
+    "bg-transparent text-on-surface-variant hover:bg-surface-hover hover:text-on-surface",
   danger:
-    "bg-danger text-white border border-danger hover:brightness-110",
+    "bg-danger text-white hover:brightness-110",
 };
 
 const sizeStyles: Record<string, string> = {
@@ -70,6 +71,7 @@ export function Button({
   disabled,
   className = "",
   children,
+  style,
   ...props
 }: ButtonProps) {
   const normalized = normalizeVariant(variant);
@@ -81,8 +83,46 @@ export function Button({
     className,
   ].join(" ");
 
+  /** 密度由界面主题控制，只影响高度与横向内边距，不缩放文字；
+   *  调用方自己指定了尺寸时以调用方为准，避免破坏特殊按钮 */
+  const hasHeightOverride = /(^|\s)h-/.test(className);
+  const hasPaddingOverride = /(^|\s)(p-|px-|pl-|pr-)/.test(className);
+  const densityStyle: React.CSSProperties = fab
+    ? {
+        ...(hasHeightOverride ? {} : { width: "calc(36px * var(--ui-density, 1))", height: "calc(36px * var(--ui-density, 1))" }),
+      }
+    : {
+        ...(hasHeightOverride
+          ? {}
+          : {
+              height:
+                size === "sm"
+                  ? "calc(28px * var(--ui-density, 1))"
+                  : size === "lg"
+                    ? "calc(36px * var(--ui-density, 1))"
+                    : "calc(32px * var(--ui-density, 1))",
+            }),
+        ...(hasPaddingOverride
+          ? {}
+          : {
+              paddingLeft:
+                size === "sm"
+                  ? "calc(10px * var(--ui-density, 1))"
+                  : "calc(12px * var(--ui-density, 1))",
+              paddingRight:
+                size === "sm"
+                  ? "calc(10px * var(--ui-density, 1))"
+                  : "calc(12px * var(--ui-density, 1))",
+            }),
+      };
+
   return (
-    <button className={classes} disabled={disabled || loading} {...props}>
+    <button
+      className={classes}
+      disabled={disabled || loading}
+      style={{ ...densityStyle, ...style }}
+      {...props}
+    >
       {loading && (
         <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
           <circle

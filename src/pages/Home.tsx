@@ -15,18 +15,16 @@ import {
   BookOpen,
   ArrowRight,
   FolderOpen,
-  FileArchive,
   Upload,
+  RefreshCw,
 } from "lucide-react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { listen } from "@tauri-apps/api/event";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { Slider } from "@/components/ui/Slider";
 import { Modal } from "@/components/ui/Modal";
 import { PageTransition } from "@/components/common/PageTransition";
-import { SkinAvatar } from "@/components/account/SkinAvatar";
 import { VersionCard } from "@/components/game/VersionCard";
 import { VersionIcon } from "@/components/game/VersionIcon";
 import sodiumIcon from "@/assets/icons/mods/sodium.png";
@@ -43,6 +41,7 @@ import { accountService } from "@/services/accountService";
 import { modService } from "@/services/modService";
 import type { ModInfo, ModSource } from "@/types/mod";
 import { settingsService, type SystemInfo } from "@/services/settingsService";
+import { useHiddenBlocks } from "@/lib/uiBlocks";
 import { formatMemory, formatError } from "@/utils/format";
 import type { LaunchConfig } from "@/types/launch";
 import type { ModpackFormat, ModpackImportProgress } from "@/types/version";
@@ -57,7 +56,6 @@ const RESOLUTION_PRESETS = [
 ];
 
 interface LaunchOptions {
-  memory: number;
   resolution: string;
   customWidth: number;
   customHeight: number;
@@ -65,19 +63,12 @@ interface LaunchOptions {
 }
 
 const DEFAULT_LAUNCH_OPTIONS: LaunchOptions = {
-  memory: 4096,
   resolution: "1280x720",
   customWidth: 1280,
   customHeight: 720,
   jvmArgs: "",
 };
 
-type GreetingPeriod = "morning" | "afternoon" | "evening" | "night";
-
-/**
- * 首页推荐的模组条目。
- * 网络不可用时使用内置的编辑推荐，保证首页不会出现空白区域。
- */
 interface RecommendedMod {
   key: string;
   /** 平台内的项目 ID，用于跳转到模组详情 */
@@ -92,15 +83,33 @@ interface RecommendedMod {
 }
 
 /**
- * 根据当前时间把问候语划分为四个时段。
- * 问候语按访问时刻选择，上午、下午、傍晚、深夜各自使用不同的文案组。
+ * 最近展示过的推荐模组 ID，避免每次打开首页都推同一批。
  */
-function getGreetingPeriod(): GreetingPeriod {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return "morning";
-  if (hour >= 11 && hour < 18) return "afternoon";
-  if (hour >= 18 && hour < 23) return "evening";
-  return "night";
+const RECENT_RECOMMENDATIONS_KEY = "lanyou.recent_recommendations";
+
+function readRecentRecommendations(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_RECOMMENDATIONS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecommendations(ids: string[]) {
+  const merged = Array.from(new Set([...ids, ...readRecentRecommendations()])).slice(0, 10);
+  localStorage.setItem(RECENT_RECOMMENDATIONS_KEY, JSON.stringify(merged));
+}
+
+/** Fisher-Yates 洗牌，用于从候选池里随机抽两个推荐 */
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 async function closeLauncher() {
@@ -137,6 +146,10 @@ export default function Home() {
   const installedVersions = useVersionStore((s) => s.installedVersions);
   const setInstalledVersions = useVersionStore((s) => s.setInstalledVersions);
   const { settings } = useSettingsStore();
+  /** 首页布局由界面主题决定：左右分栏 / 居中 / 上下堆叠 */
+  const homeLayout = settings.ui_theme.home.layout;
+  /** 工坊里被用户删掉的首页内置组件 */
+  const hiddenBlocks = useHiddenBlocks();
   const {
     isLaunching,
     isRunning,
@@ -155,11 +168,35 @@ export default function Home() {
   const [copiedLogs, setCopiedLogs] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [versionModalOpen, setVersionModalOpen] = useState(false);
+  /** 关闭时先播放淡出，再卸载浮层，避免瞬间消失显得生硬 */
+  const [versionModalClosing, setVersionModalClosing] = useState(false);
   const [targetVersion, setTargetVersion] = useState<string>("");
   const [selectedJava, setSelectedJava] = useState<string>("");
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [options, setOptions] = useState<LaunchOptions>(readLaunchOptions);
+
+  const closeVersionModal = () => {
+    if (versionModalClosing) return;
+    setVersionModalClosing(true);
+    window.setTimeout(() => {
+      setVersionModalOpen(false);
+      setVersionModalClosing(false);
+    }, 120);
+  };
+
+  /**
+   * 内存由启动器按物理内存比例自动分配，用户只需在设置里调比例。
+   * 上限始终给系统留出至少 2G，避免把整机内存吃满。
+   */
+  const autoMemory = useMemo(() => {
+    const percent = Math.min(80, Math.max(25, settings.memory_percent || 50));
+    if (!systemInfo) return settings.default_memory || 4096;
+    const total = systemInfo.total_memory_mb;
+    const target = Math.round((total * percent) / 100);
+    return Math.max(1024, Math.min(target, Math.max(1024, total - 2048)));
+  }, [systemInfo, settings.memory_percent, settings.default_memory]);
   const [recommendedMods, setRecommendedMods] = useState<RecommendedMod[]>([]);
+  const [recommendationSeed, setRecommendationSeed] = useState(0);
 
   // 整合包拖拽导入
   const [dragActive, setDragActive] = useState(false);
@@ -226,17 +263,6 @@ export default function Home() {
     };
   }, [importing]);
 
-  const period = useMemo(() => getGreetingPeriod(), []);
-
-  // 同一时段内随机抽取一条问候语，切换语言时按新语言重新取
-  const greetingIndex = useMemo(() => Math.floor(Math.random() * 8), [language]);
-
-  const greeting = useMemo(() => {
-    const list = t(`home.greetings.${period}`, { returnObjects: true }) as string[];
-    if (!Array.isArray(list) || list.length === 0) return t("home.readyToPlay");
-    return list[greetingIndex % list.length];
-  }, [t, language, period, greetingIndex]);
-
   // 在线推荐失败时的兜底内容，两项足够说明“热门模组”入口
   const fallbackMods = useMemo<RecommendedMod[]>(
     () => [
@@ -289,16 +315,38 @@ export default function Home() {
     ? `${selectedVersion.id}|${selectedVersion.loader ?? ""}`
     : "";
 
+  /**
+   * 推荐算法：
+   * 1. 从多个热门分页中随机抽一页，避免永远只拿到搜索结果第一页；
+   * 2. 过滤掉最近展示过的模组；
+   * 3. 再随机抽两个，保证每次刷新看到的不完全一样。
+   * 关闭“为你推荐”后不发起任何请求。
+   */
   useEffect(() => {
     if (!selectedVersion) return;
+    if (!settings.home_show_recommendations) {
+      setRecommendedMods([]);
+      return;
+    }
+
     let cancelled = false;
     const match = selectedVersion.id.match(/(1\.\d+(?:\.\d+)?)/);
+    const buckets = [0, 20, 40, 60, 80];
+    const offset = buckets[Math.floor(Math.random() * buckets.length)];
+
     modService
-      .searchModrinth("", match?.[1], selectedVersion.loader ?? undefined)
+      .searchModrinth("", match?.[1], selectedVersion.loader ?? undefined, offset)
       .then((list) => {
-        if (cancelled) return;
+        if (cancelled || list.length === 0) return;
+
+        const recent = readRecentRecommendations();
+        const fresh = list.filter((mod) => !recent.includes(mod.id));
+        const pool = fresh.length >= 2 ? fresh : list;
+        const picked = shuffle(pool).slice(0, 2);
+
+        rememberRecommendations(picked.map((mod) => mod.id));
         setRecommendedMods(
-          list.slice(0, 2).map((mod) => ({
+          picked.map((mod) => ({
             key: `${mod.source}-${mod.id}`,
             id: mod.id,
             source: mod.source,
@@ -315,7 +363,7 @@ export default function Home() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recommendationKey]);
+  }, [recommendationKey, recommendationSeed, settings.home_show_recommendations]);
 
   useEffect(() => {
     if (!targetVersion || !selectedVersion) return;
@@ -391,7 +439,7 @@ export default function Home() {
     }
 
     const javaPath = selectedJava || settings.java_paths[0] || "java";
-    const memory = options.memory || systemInfo?.recommended_memory_mb || settings.default_memory;
+    const memory = autoMemory;
     const resolution = resolveResolution();
 
     /*
@@ -470,6 +518,7 @@ export default function Home() {
     setImportProgress({ stage: "prepare", current: 0, total: 1, message: "" });
     try {
       const result = await versionService.importModpack(pendingPack, importFormat);
+      const packName = result.name?.trim() || t("modpack.untitledName");
       const versions = await versionService.getInstalledVersions();
       setInstalledVersions(versions);
       setTargetVersion(result.version_id);
@@ -479,12 +528,12 @@ export default function Home() {
         showToast(
           "info",
           t("modpack.importPartial", {
-            name: result.name,
+            name: packName,
             failed: String(result.mods_failed),
           }),
         );
       } else {
-        showToast("success", t("modpack.importSuccess", { name: result.name }));
+        showToast("success", t("modpack.importSuccess", { name: packName }));
       }
     } catch (error) {
       showToast("error", formatError(error));
@@ -538,19 +587,24 @@ export default function Home() {
       title: t("modpack.formatLanyou"),
       description: t("modpack.formatLanyouDesc"),
     },
+    {
+      value: "multimc",
+      title: t("modpack.formatMultiMc"),
+      description: t("modpack.formatMultiMcDesc"),
+    },
+    {
+      value: "mcbbs",
+      title: t("modpack.formatMcbbs"),
+      description: t("modpack.formatMcbbsDesc"),
+    },
   ];
 
-  const memoryMax = Math.max(systemInfo?.total_memory_mb ?? 8192, 8192);
   const resolution = resolveResolution();
-  const modsToShow = recommendedMods.length > 0 ? recommendedMods : fallbackMods;
-
-  const accountModeLabel = activeAccount
-    ? activeAccount.account_type === "Microsoft"
-      ? t("account.microsoft")
-      : activeAccount.account_type === "ThirdParty"
-        ? t("account.thirdParty")
-        : t("account.offline")
-    : t("home.noAccount");
+  const modsToShow = settings.home_show_recommendations
+    ? recommendedMods.length > 0
+      ? recommendedMods
+      : fallbackMods
+    : [];
 
   const versionMeta = selectedVersion
     ? [
@@ -565,51 +619,77 @@ export default function Home() {
         .join(" · ")
     : t("home.readyToPlay");
 
+  // 展示用主版本号：从完整版本 ID 中提取 Minecraft 版本，避免一长串加载器前缀撑爆大字号
+  const displayVersion = useMemo(() => {
+    if (!selectedVersion) return t("home.versionNotSelected");
+    const match = selectedVersion.id.match(/1\.\d+(?:\.\d+)?/);
+    return match ? match[0] : selectedVersion.id;
+  }, [selectedVersion, t]);
+
   return (
     <PageTransition>
       {/* 内容区高度 = 窗口高度 - 标题栏 44px - 底部导航 56px，保证启动面板贴着底部导航 */}
       <div className="flex min-h-[calc(100vh-100px)] flex-col">
-        <div className="launcher-enter mx-auto flex w-full max-w-[620px] flex-1 flex-col justify-end px-4 pb-14 pt-6">
-          <p className="wallpaper-text-mid mb-3 text-[22px] font-semibold leading-snug tracking-tight">
-            {greeting}
-          </p>
-
-          <section className="ui-panel overflow-hidden rounded-[12px]">
-            <div className="flex items-center gap-1.5 p-2">
-              <button
-                type="button"
-                onClick={() => setVersionModalOpen(true)}
-                className="flex-1 min-w-0 h-11 px-2 flex items-center gap-2.5 rounded-[8px] hover:bg-surface-hover/70 transition-colors"
+        <div className="launcher-enter mx-auto flex w-full max-w-[1080px] flex-1 flex-col justify-end px-6 pb-9 pt-6">
+          {/* 底部主区：大版本号在左，启动操作在右，保持壁纸完整可见 */}
+          <section
+            className={`order-4 flex gap-5 ${
+              homeLayout === "center"
+                ? "flex-col items-center justify-end text-center"
+                : homeLayout === "stack"
+                  ? "flex-col items-start justify-end gap-3"
+                  : "items-end justify-between"
+            }`}
+          >
+            {!hiddenBlocks.has("home.version") && (
+            <button
+              type="button"
+              data-ui-block="home.version"
+              onClick={() => setVersionModalOpen(true)}
+              title={selectedVersion?.id}
+              className={`min-w-0 ${homeLayout === "split" ? "flex-1" : ""} ${
+                homeLayout === "center" ? "text-center" : "text-left"
+              }`}
+            >
+              <span
+                className={`wallpaper-text-low flex items-center gap-1.5 text-[12px] font-medium tracking-wide ${
+                  homeLayout === "center" ? "justify-center" : ""
+                }`}
               >
-                <VersionIcon version={selectedVersion} size={24} />
-                <span className="flex-1 min-w-0 text-left">
-                  <span className="block truncate text-[13.5px] font-semibold leading-tight text-on-surface">
-                    {selectedVersion ? selectedVersion.id : t("home.versionNotSelected")}
-                  </span>
-                  <span className="block truncate text-[10.5px] leading-tight text-on-surface-subtle mt-0.5">
-                    {versionMeta}
-                  </span>
-                </span>
-                <ChevronDown size={15} className="shrink-0 text-on-surface-subtle" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate("/accounts")}
-                title={`${activeAccount?.username ?? t("account.addAccount")} · ${accountModeLabel}`}
-                className="shrink-0 max-w-[128px] h-9 pl-1 pr-2 flex items-center gap-1.5 rounded-[7px] hover:bg-surface-hover/70 transition-colors"
+                <VersionIcon version={selectedVersion} size={13} />
+                <span className="truncate">{versionMeta}</span>
+                <ChevronDown
+                  size={13}
+                  className={`shrink-0 opacity-70 transition-transform duration-200 ${
+                    versionModalOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </span>
+              <span
+                className={`wallpaper-text-low mt-1.5 block truncate font-bold leading-none tracking-[-0.01em] tabular-nums ${
+                  selectedVersion
+                    ? "text-[clamp(40px,6.5vw,64px)]"
+                    : "text-[24px] font-semibold"
+                }`}
               >
-                <SkinAvatar account={activeAccount} size={22} rounded="none" />
-                <span className="min-w-0 truncate text-[11.5px] font-medium text-on-surface">
-                  {activeAccount?.username ?? t("account.addAccount")}
-                </span>
-              </button>
+                {displayVersion}
+              </span>
+            </button>
+            )}
 
+            <div
+              className={`flex shrink-0 items-center gap-1.5 pb-1.5 ${
+                homeLayout === "center" ? "justify-center" : ""
+              }`}
+            >
+              {!hiddenBlocks.has("home.actions") && (
+                <>
               <button
                 type="button"
+                data-ui-block="home.actions"
                 onClick={() => setOptionsOpen(true)}
                 title={String(t("more.launchOptions"))}
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-[7px] text-on-surface hover:bg-surface-hover/70 transition-colors"
+                className="w-8 h-8 flex items-center justify-center rounded-[4px] wallpaper-text-low hover:bg-white/10 transition-colors"
               >
                 <SlidersHorizontal size={16} />
               </button>
@@ -618,66 +698,67 @@ export default function Home() {
                 type="button"
                 onClick={handleOpenGameDir}
                 title={String(t("more.openGameDir"))}
-                className="shrink-0 w-8 h-8 flex items-center justify-center rounded-[7px] text-on-surface hover:bg-surface-hover/70 transition-colors"
+                className="w-8 h-8 flex items-center justify-center rounded-[4px] wallpaper-text-low hover:bg-white/10 transition-colors"
               >
                 <FolderOpen size={16} />
               </button>
+                </>
+              )}
 
               {isRunning && runningInstances[0] && (
                 <button
                   type="button"
                   onClick={() => handleStopInstance(runningInstances[0].pid)}
-                  className="shrink-0 h-9 px-2.5 flex items-center gap-1.5 rounded-[7px] text-[11px] text-danger hover:bg-danger-container transition-colors"
+                  className="h-10 px-3 flex items-center gap-1.5 rounded-[4px] text-[11.5px] text-danger hover:bg-danger-container transition-colors"
                 >
                   <Square size={11} />
                   <span className="whitespace-nowrap">{t("launch.stop")}</span>
                 </button>
               )}
 
+              {!hiddenBlocks.has("home.launch") && (
               <button
                 type="button"
+                data-ui-block="home.launch"
                 onClick={handleLaunch}
                 disabled={isLaunching}
-                className="shrink-0 h-10 px-4 flex items-center justify-center gap-1.5 rounded-[8px] bg-primary
-                  text-white text-[12.5px] font-semibold hover:opacity-90 disabled:opacity-60
-                  disabled:pointer-events-none transition-opacity"
+                className="h-12 min-w-[136px] px-7 flex items-center justify-center gap-2 rounded-[4px] bg-primary
+                  text-white text-[13.5px] font-semibold hover:opacity-90
+                  disabled:opacity-60 disabled:pointer-events-none transition-opacity"
               >
                 {isLaunching ? (
                   <span className="tabular-nums">{progressPercent}%</span>
                 ) : (
-                  <Play size={13} fill="currentColor" />
+                  <Play size={15} fill="currentColor" />
                 )}
                 <span className="whitespace-nowrap">
                   {isLaunching ? t("launch.launching") : t("home.launchGame")}
                 </span>
               </button>
+              )}
             </div>
-
-            {isLaunching && (
-              <div className="bg-surface-container/60 px-3 py-2">
-                <div className="h-[2px] w-full rounded-[1px] bg-surface-low overflow-hidden">
-                  <div
-                    className="h-full bg-primary transition-all duration-200"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-                <div className="mt-1.5 flex items-center gap-2 text-[10.5px] text-on-surface-subtle">
-                  <span className="flex-1 min-w-0 truncate">
-                    {launchProgress.label || t("launch.launching")}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{progressPercent}%</span>
-                </div>
-              </div>
-            )}
           </section>
 
-          <p className="wallpaper-text-low mt-2 flex items-center gap-1 px-0.5 text-[10.5px]">
-            <FileArchive size={11} className="shrink-0" />
-            <span className="truncate">{t("modpack.dragHint")}</span>
-          </p>
+          {isLaunching && (
+            <div className="order-5 mt-2 flex items-center gap-2 text-[10.5px] text-on-surface-subtle">
+              <div className="h-[2px] flex-1 overflow-hidden bg-white/20">
+                <div
+                  className="h-full bg-primary transition-all duration-200"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+              <span className="shrink-0 tabular-nums">{progressPercent}%</span>
+              <span className="max-w-[220px] shrink-0 truncate">
+                {launchProgress.label || t("launch.launching")}
+              </span>
+            </div>
+          )}
 
-          {(isLaunching || isRunning || logs.length > 0) && (
-            <section className="ui-panel mt-4 rounded-[10px] overflow-hidden">
+          {!hiddenBlocks.has("home.logs") && (isLaunching || isRunning || logs.length > 0) && (
+            <section
+              data-ui-block="home.logs"
+              className="order-3 ui-panel mb-3 w-full max-w-[560px] overflow-hidden rounded-[6px]"
+            >
               <div className="h-9 px-3 flex items-center gap-2 bg-surface-container/60">
                 <Terminal size={13} className="shrink-0 text-on-surface-subtle" />
                 <span className="flex-1 min-w-0 truncate text-[11.5px] font-medium text-on-surface">
@@ -750,13 +831,25 @@ export default function Home() {
             </section>
           )}
 
-          {modsToShow.length > 0 && !(showLogs && (isLaunching || isRunning || logs.length > 0)) && (
-            <section className="mt-6">
+          {!hiddenBlocks.has("home.recommendations") &&
+            settings.home_show_recommendations &&
+            modsToShow.length > 0 &&
+            !(showLogs && (isLaunching || isRunning || logs.length > 0)) && (
+            <section data-ui-block="home.recommendations" className="order-1">
               <div className="flex items-center gap-2 px-0.5">
                 <h2 className="wallpaper-text-low text-[12.5px] font-semibold tracking-tight">
                   {t("home.modRecommendations")}
                 </h2>
                 <div className="flex-1" />
+                <button
+                  type="button"
+                  onClick={() => setRecommendationSeed((value) => value + 1)}
+                  title={String(t("home.modRefresh"))}
+                  className="shrink-0 inline-flex items-center gap-0.5 text-[11.5px] font-medium text-on-surface-variant hover:text-on-surface transition-colors"
+                >
+                  <RefreshCw size={12} />
+                  <span className="whitespace-nowrap">{t("home.modRefresh")}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => navigate("/mods")}
@@ -806,12 +899,13 @@ export default function Home() {
             </section>
           )}
 
-          {installedVersions.length === 0 && (
-            <section className="ui-panel mt-6 rounded-[10px] px-3 py-3 flex items-center gap-3">
-              <span className="shrink-0 w-8 h-8 rounded-[7px] bg-surface-container/70 flex items-center justify-center">
-                <VersionIcon size={18} />
-              </span>
-              <p className="flex-1 min-w-0 text-[11.5px] leading-relaxed text-on-surface-variant">
+          {!hiddenBlocks.has("home.noVersion") && installedVersions.length === 0 && (
+            <section
+              data-ui-block="home.noVersion"
+              className="order-2 mb-3 flex w-fit max-w-full items-center gap-2 rounded-[6px] ui-panel px-2.5 py-1.5"
+            >
+              <VersionIcon size={14} />
+              <p className="min-w-0 truncate text-[11.5px] text-on-surface-variant">
                 {t("home.noVersion")}
               </p>
               <Button size="sm" className="shrink-0" onClick={() => navigate("/versions")}>
@@ -821,40 +915,72 @@ export default function Home() {
           )}
         </div>
 
-        <Modal
-          open={versionModalOpen}
-          onClose={() => setVersionModalOpen(false)}
-          title={t("home.selectVersionTitle")}
-          className="max-w-lg"
-        >
-          <div className="space-y-2 pb-1">
-            {installedVersions.length === 0 ? (
-              <div className="py-8 text-center space-y-3">
-                <p className="text-[13px] text-on-surface-variant">{t("home.noVersion")}</p>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setVersionModalOpen(false);
-                    navigate("/versions");
-                  }}
+        {/* 版本选择：贴在版本号上方的小浮层，不使用铺满窗口的遮罩 */}
+        {versionModalOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40 animate-fade-in"
+              onClick={closeVersionModal}
+            />
+            <div
+              className={`fixed left-6 bottom-[150px] z-50 flex w-[340px] max-h-[min(46vh,380px)] flex-col overflow-hidden
+                rounded-card border border-outline bg-surface-high shadow-dialog
+                origin-bottom-left ${versionModalClosing ? "animate-scale-out" : "animate-scale-in"}`}
+            >
+              <div className="flex items-center justify-between h-9 px-3 border-b border-outline-variant shrink-0">
+                <h2 className="text-[12.5px] font-semibold text-on-surface">
+                  {t("home.selectVersionTitle")}
+                </h2>
+                <button
+                  type="button"
+                  onClick={closeVersionModal}
+                  className="p-1 -mr-1 rounded-btn text-on-surface-variant hover:bg-surface-hover"
+                  aria-label={String(t("common.close"))}
                 >
-                  {t("version.downloadPrompt")}
-                </Button>
+                  <X size={14} />
+                </button>
               </div>
-            ) : (
-              installedVersions.map((version) => (
-                <VersionCard
-                  key={version.id}
-                  version={version}
-                  onClick={() => {
-                    setTargetVersion(version.id);
-                    setVersionModalOpen(false);
-                  }}
-                />
-              ))
-            )}
-          </div>
-        </Modal>
+              <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5">
+                {installedVersions.length === 0 ? (
+                  <div className="py-6 text-center space-y-3">
+                    <p className="text-[12.5px] text-on-surface-variant">{t("home.noVersion")}</p>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        closeVersionModal();
+                        navigate("/versions");
+                      }}
+                    >
+                      {t("version.downloadPrompt")}
+                    </Button>
+                  </div>
+                ) : (
+                  installedVersions.map((version) => (
+                    <VersionCard
+                      key={version.id}
+                      version={version}
+                      flat
+                      onClick={() => {
+                        setTargetVersion(version.id);
+                        closeVersionModal();
+                      }}
+                    />
+                  ))
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  closeVersionModal();
+                  navigate("/versions");
+                }}
+                className="h-8 shrink-0 border-t border-outline-variant text-[11.5px] text-on-surface-variant hover:bg-surface-hover"
+              >
+                {t("home.manageVersions")}
+              </button>
+            </div>
+          </>
+        )}
 
         <Modal
           open={optionsOpen}
@@ -865,15 +991,12 @@ export default function Home() {
           <div className="space-y-5">
             <p className="text-[11.5px] text-on-surface-subtle">{t("more.launchOptionsHint")}</p>
 
-            <Slider
-              label={t("launch.memory")}
-              min={512}
-              max={memoryMax}
-              step={512}
-              value={options.memory}
-              onChange={(value) => setOptions({ ...options, memory: value })}
-              formatValue={(value) => formatMemory(value)}
-            />
+            <div className="flex items-center justify-between gap-2 text-[11.5px]">
+              <span className="text-on-surface-variant">{t("more.autoMemory")}</span>
+              <span className="font-medium text-on-surface tabular-nums">
+                {formatMemory(autoMemory)}
+              </span>
+            </div>
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[12px] font-medium text-on-surface-variant">
@@ -950,7 +1073,7 @@ export default function Home() {
                     disabled={importing}
                     onClick={() => setImportFormat(option.value)}
                     className={`w-full flex items-start gap-2.5 rounded-[8px] border px-3 py-2 text-left transition-colors
-                      ${active ? "border-primary bg-primary/10" : "border-outline-variant hover:bg-surface-hover"}
+                      ${active ? "border-transparent bg-primary/12" : "border-outline-variant hover:bg-surface-hover"}
                       disabled:opacity-60 disabled:pointer-events-none`}
                   >
                     <span

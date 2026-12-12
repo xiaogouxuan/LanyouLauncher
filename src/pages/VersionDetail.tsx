@@ -479,8 +479,8 @@ export default function VersionDetail() {
                     onClick={() => setSelectedLoaderVersion(loaderVersion.version)}
                     className={`flex items-center justify-between rounded-card border px-4 py-3 text-left transition-colors ${
                       selectedLoaderVersion === loaderVersion.version
-                        ? "border-primary bg-primary/10"
-                        : "border-primary/25 hover:bg-surface-container"
+                        ? "border-transparent bg-primary/12"
+                        : "border-outline-variant hover:bg-surface-container"
                     }`}
                   >
                     <div className="flex items-center gap-2">
